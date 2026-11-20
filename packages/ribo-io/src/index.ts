@@ -8,7 +8,9 @@
 import { watch } from 'tsm:vue'
 import type { ModuleContext } from '@eclipse-daanse/tsm'
 import { ACTIONS, DOCUMENT, KERNEL, NOTIFIER, type ExportFormat } from 'ribo-contracts'
+import { checkMesh, encodeMesh, SOLID_TRIANGLE_LIMIT } from 'ribo-geometry'
 import { download, fileStem, pickFile } from './files'
+import { readMeshFile } from './meshes'
 
 const AUTOSAVE_KEY = 'ribo.autosave'
 /** Set while a restored autosave is being opened; still set on the next start, it kept ribo from starting */
@@ -141,6 +143,32 @@ export async function activate(context: ModuleContext): Promise<void> {
           notifier.info(`${file.name} geöffnet`)
         } catch (error) {
           notifier.error(`Öffnen fehlgeschlagen: ${(error as Error).message}`)
+        }
+      },
+    }),
+    actions.register({
+      id: 'file.importMesh',
+      label: 'Netz importieren (STL, 3MF)',
+      icon: 'pi pi-upload',
+      group: 'file',
+      order: 2.5,
+      run: async () => {
+        const file = await pickFile('.stl,.3mf')
+        if (!file) return
+        try {
+          const mesh = readMeshFile(file.name, new Uint8Array(await file.arrayBuffer()))
+          const triangleCount = mesh.triangles.length / 3
+          if (triangleCount === 0) throw new Error('Die Datei enthält keine Dreiecke')
+          const check = checkMesh(mesh)
+          // Open or very fine meshes would only fail as solids: they start as references
+          const solid = check.closed && triangleCount <= SOLID_TRIANGLE_LIMIT
+          document.addMeshImport({ fileName: file.name, data: encodeMesh(mesh), triangleCount, mode: solid ? 'Solid' : 'Reference' })
+          const count = triangleCount.toLocaleString('de-DE')
+          if (solid) notifier.info(`${file.name} importiert (${count} Dreiecke) – wird in einen Körper umgewandelt`)
+          else if (!check.closed) notifier.info(`${file.name} importiert als Referenz: das Netz ist nicht geschlossen (${check.openEdges + check.branchingEdges} fehlerhafte Kanten)`)
+          else notifier.info(`${file.name} importiert als Referenz: ${count} Dreiecke sind zu viele für einen Körper`)
+        } catch (error) {
+          notifier.error(`Import fehlgeschlagen: ${(error as Error).message}`)
         }
       },
     }),

@@ -9,6 +9,7 @@ import {
   draw,
   drawCircle,
   drawPolysides,
+  genericSweep,
   drawRectangle,
   getOC,
   makeCompound,
@@ -22,8 +23,24 @@ import {
   type Face,
   type Shape3D,
   type Sketch,
+  type Wire,
+  CompoundSketch,
+  Sketches,
 } from 'replicad'
-import { frameDirection, frameToWorld } from 'ribo-geometry'
+import {
+  checkMesh,
+  decodeMesh,
+  flipMesh,
+  frameDirection,
+  frameToWorld,
+  mergeMeshes,
+  meshToStl,
+  meshVolume,
+  scaleMesh,
+  splitParts,
+  SOLID_TRIANGLE_LIMIT,
+  type TriangleMesh,
+} from 'ribo-geometry'
 import {
   type BodyFace,
   type BodyMesh,
@@ -34,14 +51,16 @@ import {
   type Matrix,
   type ModifierFeature,
   type PlanFeature,
+  type PlanOperation,
   type PlanRegion,
   type PocketFeature,
+  type SketchPath,
   type Vec2,
 } from 'ribo-contracts/geometry'
 import { build3mf } from './threemf'
 
 type SketchFeature = Extract<PlanFeature, { kind: 'sketch' }>
-type ProfileFeature = Extract<PlanFeature, { kind: 'extrude' | 'revolve' }>
+type ProfileFeature = Extract<PlanFeature, { kind: 'extrude' | 'revolve' | 'sweep' }>
 type Vec3 = [number, number, number]
 
 /**
@@ -57,7 +76,128 @@ export interface BuiltDesign {
   bodies: Shape3D[]
   /** Component index of each body */
   components: number[]
+  /** Imported meshes used as references: shown, but not part of the geometry */
+  references: { mesh: TriangleMesh; component: number }[]
   problems: FeatureProblem[]
+}
+
+type MeshFeature = Extract<PlanFeature, { kind: 'mesh' }>
+
+
+/**
+ * Meshes turned into solids, by mesh data and scale. Sewing thousands of
+ * triangles takes seconds, so this is done once and kept as long as the
+ * design still uses the mesh; each build gets a copy.
+ */
+const solidCache = new Map<string, { solid: Shape3D; warning?: string }>()
+const decodedCache = new Map<string, TriangleMesh>()
+
+function decoded(feature: MeshFeature): TriangleMesh {
+  let mesh = decodedCache.get(feature.mesh)
+  if (!mesh) {
+    mesh = decodeMesh(feature.mesh)
+    decodedCache.set(feature.mesh, mesh)
+  }
+  return scaleMesh(mesh, feature.scale)
+}
+
+/**
+ * One closed piece of a mesh as a solid. OpenCascade's STL reader turns the
+ * triangles into faces; sewing joins them into a shell, which closes into a
+ * solid. Triangles lying in one plane are then merged into one face, so
+ * edges and faces can be picked as on any other body.
+ */
+function partSolid(part: TriangleMesh): { solid: Shape3D; clean: boolean } {
+  const oc = getOC()
+  // Outward-facing triangles, or the solid would be inside out
+  const oriented = meshVolume(part) < 0 ? flipMesh(part) : part
+  const file = `/ribo-mesh-${Math.random().toString(36).slice(2)}.stl`
+  oc.FS.writeFile(file, meshToStl(oriented))
+  const faces = new oc.TopoDS_Shell()
+  const reader = new oc.StlAPI_Reader()
+  try {
+    if (!reader.Read(faces, file)) {
+      faces.delete()
+      throw new Error('Das Netz ließ sich nicht einlesen')
+    }
+  } finally {
+    reader.delete()
+    oc.FS.unlink(file)
+  }
+
+  const sewing = new oc.BRepBuilderAPI_Sewing(1e-6, true, true, true, false)
+  const explorer = new oc.TopExp_Explorer()
+  const maker = new oc.BRepBuilderAPI_MakeSolid()
+  const progress = new oc.Message_ProgressRange()
+  let plain: Shape3D
+  try {
+    sewing.Add(faces)
+    sewing.Perform(progress)
+    explorer.Init(sewing.SewedShape(), oc.TopAbs_ShapeEnum.TopAbs_SHELL, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)
+    if (!explorer.More()) throw new Error('Aus dem Netz ließ sich keine geschlossene Hülle bilden')
+    maker.Add(oc.TopoDS.Shell(explorer.Current()))
+    plain = cast(maker.Solid()) as Shape3D
+  } finally {
+    progress.delete()
+    maker.delete()
+    explorer.delete()
+    sewing.delete()
+    faces.delete()
+  }
+
+  const unify = new oc.ShapeUpgrade_UnifySameDomain(plain.wrapped, true, true, false)
+  try {
+    unify.SetLinearTolerance(1e-4)
+    unify.SetAngularTolerance((0.05 * Math.PI) / 180)
+    unify.Build()
+    const unified = cast(unify.Shape()) as Shape3D
+    if (isValidSolid(unified)) {
+      plain.delete()
+      return { solid: unified, clean: true }
+    }
+    unified.delete()
+  } catch {
+    // keep the plain triangles
+  } finally {
+    unify.delete()
+  }
+  return { solid: plain, clean: isValidSolid(plain) }
+}
+
+/** The mesh as a solid (several closed pieces as one compound), from the cache if it was built before */
+function meshSolid(feature: MeshFeature, used: Set<string>): { solid: Shape3D; warning?: string } {
+  const key = `${feature.scale}|${feature.mesh}`
+  used.add(key)
+  let entry = solidCache.get(key)
+  if (!entry) {
+    const mesh = decoded(feature)
+    const count = mesh.triangles.length / 3
+    if (count > SOLID_TRIANGLE_LIMIT) {
+      throw new Error(`${count.toLocaleString('de-DE')} Dreiecke sind zu viele für einen Körper (höchstens ${SOLID_TRIANGLE_LIMIT.toLocaleString('de-DE')}) – als Referenz verwenden oder das Netz vorher vereinfachen`)
+    }
+    const check = checkMesh(mesh)
+    if (!check.closed) {
+      const what = [check.openEdges ? `${check.openEdges} offene Kanten` : '', check.branchingEdges ? `${check.branchingEdges} mehrfach genutzte Kanten` : ''].filter(Boolean).join(', ')
+      throw new Error(`Das Netz ist nicht geschlossen (${what}) – als Referenz verwenden oder vorher reparieren`)
+    }
+    const parts = splitParts(mesh).map(partSolid)
+    const solid = parts.length === 1 ? parts[0]!.solid : (makeCompound(parts.map((p) => p.solid)) as unknown as Shape3D)
+    if (parts.length > 1) for (const part of parts) part.solid.delete()
+    const warning = parts.some((p) => !p.clean) ? 'Der Körper aus dem Netz ist nicht ganz sauber – Schnitte und Abrundungen können fehlschlagen' : undefined
+    entry = { solid, warning }
+    solidCache.set(key, entry)
+  }
+  return { solid: entry.solid.clone() as Shape3D, warning: entry.warning }
+}
+
+/** Forgets the solids and meshes the last build no longer used */
+function pruneCaches(used: Set<string>, meshes: Set<string>) {
+  for (const [key, entry] of solidCache) {
+    if (used.has(key)) continue
+    entry.solid.delete()
+    solidCache.delete(key)
+  }
+  for (const key of decodedCache.keys()) if (!meshes.has(key)) decodedCache.delete(key)
 }
 
 /** Point halfway along an arc segment, in its direction of travel */
@@ -125,8 +265,67 @@ function profileDrawing(sketch: SketchFeature, feature: ProfileFeature): Drawing
   return drawings.slice(1).reduce((all, next) => all.fuse(next), drawings[0]!)
 }
 
-function toolOf(sketch: SketchFeature, feature: ProfileFeature): Shape3D {
+/** The path as a wire in space, drawn on its sketch's plane */
+function pathWire(sketch: SketchFeature, path: SketchPath): Wire {
+  const first = path.segments[0]
+  if (!first) throw new Error('Der Pfad ist leer')
+  if (first.kind === 'circle') return (drawCircle(first.radius).translate(first.center[0], first.center[1]).sketchOnPlane(sketchPlane(sketch)) as Sketch).wire
+  const pen = draw(first.from)
+  for (const segment of path.segments) {
+    if (segment.kind === 'line') pen.lineTo(segment.to)
+    else if (segment.kind === 'arc') {
+      // Through the middle of the arc, which says which way round it goes
+      const start = Math.atan2(segment.from[1] - segment.center[1], segment.from[0] - segment.center[0])
+      let end = Math.atan2(segment.to[1] - segment.center[1], segment.to[0] - segment.center[0])
+      if (segment.clockwise) {
+        if (end >= start) end -= 2 * Math.PI
+      } else if (end <= start) end += 2 * Math.PI
+      const middle = (start + end) / 2
+      pen.threePointsArcTo(segment.to, [segment.center[0] + segment.radius * Math.cos(middle), segment.center[1] + segment.radius * Math.sin(middle)])
+    }
+  }
+  const drawing = path.closed ? pen.close() : pen.done()
+  return (drawing.sketchOnPlane(sketchPlane(sketch)) as Sketch).wire
+}
+
+/** The outer and inner wires of each profile region, as placed on the sketch plane */
+function profileWires(placed: Sketch | Sketches | CompoundSketch): { outer: Wire; holes: Wire[] }[] {
+  if (placed instanceof Sketches) return placed.sketches.flatMap((s) => profileWires(s))
+  if (placed instanceof CompoundSketch) return [{ outer: placed.outerSketch.wire, holes: placed.innerSketches.map((s) => s.wire) }]
+  return [{ outer: placed.wire, holes: [] }]
+}
+
+/** The profiles drawn along the path; holes in a profile stay holes along the whole way */
+function sweepTool(sketch: SketchFeature, path: SketchFeature, feature: Extract<ProfileFeature, { kind: 'sweep' }>, drawing: Drawing): Shape3D {
+  const spine = pathWire(path, feature.path)
+  const placed = drawing.sketchOnPlane(sketchPlane(sketch)) as Sketch | Sketches | CompoundSketch
+  const solids: Shape3D[] = []
+  try {
+    for (const { outer, holes } of profileWires(placed)) {
+      let solid = genericSweep(outer, spine, { transitionMode: feature.corners })
+      for (const hole of holes) {
+        const core = genericSweep(hole, spine, { transitionMode: feature.corners })
+        const cut = solid.cut(core)
+        solid.delete()
+        core.delete()
+        solid = cut
+      }
+      solids.push(solid)
+    }
+  } finally {
+    spine.delete()
+  }
+  if (!solids.length) throw new Error('Kein Profil zum Entlangziehen')
+  return fuseAll(solids)
+}
+
+function toolOf(sketch: SketchFeature, feature: ProfileFeature, sketches: Map<number, SketchFeature>): Shape3D {
   const drawing = profileDrawing(sketch, feature)
+  if (feature.kind === 'sweep') {
+    const path = sketches.get(feature.pathSketch)
+    if (!path) throw new Error('Die Pfadskizze ist nicht verfügbar')
+    return sweepTool(sketch, path, feature, drawing)
+  }
   if (feature.kind === 'extrude') {
     if (feature.distance <= 0) throw new Error('Abstand muss größer als 0 sein')
     const shift = feature.direction === 'Symmetric' ? -feature.distance / 2 : 0
@@ -140,7 +339,7 @@ function toolOf(sketch: SketchFeature, feature: ProfileFeature): Shape3D {
   return placed.revolve(direction, { origin: toWorld(sketch, feature.axis.origin), angle: feature.angle })
 }
 
-function combine(bodies: Shape3D[], tool: Shape3D, feature: ProfileFeature): Shape3D[] {
+function combine(bodies: Shape3D[], tool: Shape3D, feature: { operation: PlanOperation }): Shape3D[] {
   switch (feature.operation) {
     case 'NewBody':
       return [...bodies, tool]
@@ -485,6 +684,9 @@ export function buildDesign(plan: BuildPlan): BuiltDesign {
   const sketches = new Map<number, SketchFeature>()
   const problems: FeatureProblem[] = []
   let bodies: { shape: Shape3D; component: number }[] = []
+  const references: BuiltDesign['references'] = []
+  const usedSolids = new Set<string>()
+  const usedMeshes = new Set<string>()
 
   /** Runs an operation on the bodies of one component; the others stay as they are */
   const within = (component: number, operation: (own: Shape3D[]) => Shape3D[]) => {
@@ -501,6 +703,18 @@ export function buildDesign(plan: BuildPlan): BuiltDesign {
       }
       // Construction planes only place sketches; nothing to build
       if (feature.kind === 'plane') continue
+      if (feature.kind === 'mesh') {
+        if (!(feature.scale > 0)) throw new Error('Der Maßstab muss größer als 0 sein')
+        usedMeshes.add(feature.mesh)
+        if (feature.mode === 'reference') {
+          references.push({ mesh: decoded(feature), component: feature.component })
+          continue
+        }
+        const { solid, warning } = meshSolid(feature, usedSolids)
+        if (warning) problems.push({ index: feature.index, message: warning })
+        within(feature.component, (own) => combine(own, solid, feature))
+        continue
+      }
       if (feature.kind === 'hole') {
         const sketch = sketches.get(feature.sketch)
         if (!sketch) throw new Error('Die Skizze dieser Bohrung ist nicht verfügbar')
@@ -536,14 +750,15 @@ export function buildDesign(plan: BuildPlan): BuiltDesign {
       }
       const sketch = sketches.get(feature.sketch)
       if (!sketch) throw new Error('Die Skizze dieses Features ist nicht verfügbar')
-      const tool = toolOf(sketch, feature)
+      const tool = toolOf(sketch, feature, sketches)
       within(feature.component, (own) => combine(own, tool, feature))
     } catch (error) {
       problems.push({ index: feature.index, message: messageOf(error) })
     }
   }
 
-  return { bodies: bodies.map((b) => b.shape), components: bodies.map((b) => b.component), problems }
+  pruneCaches(usedSolids, usedMeshes)
+  return { bodies: bodies.map((b) => b.shape), components: bodies.map((b) => b.component), references, problems }
 }
 
 /** Places a shape with a rigid matrix (column-major) */
@@ -602,15 +817,34 @@ export function meshBody(body: Shape3D, component = 0): BodyMesh {
 /** Finer than the display mesh: exports go to the slicer */
 const EXPORT_MESH = { tolerance: 0.01, angularTolerance: 5 }
 
-export function exportBodies(bodies: Shape3D[], format: 'stl' | 'step' | '3mf', title = 'ribo'): Blob {
-  if (bodies.length === 0) throw new Error('Es gibt keinen Körper zum Exportieren')
+/**
+ * The bodies as a file. Reference meshes go into the mesh formats as they
+ * are; STEP has no place for them.
+ */
+export function exportBodies(bodies: Shape3D[], format: 'stl' | 'step' | '3mf', title = 'ribo', references: TriangleMesh[] = []): Blob {
+  const meshFormat = format !== 'step'
+  if (bodies.length === 0 && (!meshFormat || references.length === 0)) {
+    throw new Error(references.length ? 'Referenznetze lassen sich nicht als STEP exportieren – als Körper verwenden oder 3MF/STL wählen' : 'Es gibt keinen Körper zum Exportieren')
+  }
+  const total = bodies.length + references.length
   if (format === '3mf') {
-    const meshes = bodies.map((body, i) => {
-      const mesh = body.mesh(EXPORT_MESH)
-      return { name: bodies.length === 1 ? title : `${title} ${i + 1}`, vertices: mesh.vertices, triangles: mesh.triangles }
-    })
+    const meshes = [
+      ...bodies.map((body) => {
+        const mesh = body.mesh(EXPORT_MESH)
+        return { vertices: mesh.vertices, triangles: mesh.triangles }
+      }),
+      ...references.map((mesh) => ({ vertices: Array.from(mesh.vertices), triangles: Array.from(mesh.triangles) })),
+    ].map((mesh, i) => ({ name: total === 1 ? title : `${title} ${i + 1}`, ...mesh }))
     const bytes = build3mf(title, meshes)
     return new Blob([bytes.buffer as ArrayBuffer], { type: 'model/3mf' })
+  }
+  if (format === 'stl' && references.length) {
+    const meshes = bodies.map((body) => {
+      const mesh = body.mesh(EXPORT_MESH)
+      return { vertices: new Float32Array(mesh.vertices), triangles: new Uint32Array(mesh.triangles) }
+    })
+    const bytes = meshToStl(mergeMeshes([...meshes, ...references]))
+    return new Blob([bytes.buffer as ArrayBuffer], { type: 'model/stl' })
   }
   const shape: AnyShape = bodies.length === 1 ? bodies[0]! : makeCompound(bodies)
   try {

@@ -71,6 +71,18 @@ export type PlanCurve =
 
 export type PlanOperation = 'NewBody' | 'Join' | 'Cut' | 'Intersect'
 
+/** One piece of a sweep path; an arc runs counter-clockwise from `from` to `to` unless `clockwise` */
+export type PathSegment =
+  | { kind: 'line'; from: Vec2; to: Vec2 }
+  | { kind: 'arc'; center: Vec2; radius: number; from: Vec2; to: Vec2; clockwise: boolean }
+  | { kind: 'circle'; center: Vec2; radius: number }
+
+/** A chain of sketch curves, each piece starting where the one before ends */
+export interface SketchPath {
+  segments: PathSegment[]
+  closed: boolean
+}
+
 export type PlanFeature =
   | { kind: 'sketch'; index: number; frame: Frame; curves: PlanCurve[]; regions: PlanRegion[] }
   /** A construction plane, for display and picking */
@@ -85,6 +97,28 @@ export type PlanFeature =
       operation: PlanOperation
       distance: number
       direction: 'OneSide' | 'Reversed' | 'Symmetric'
+    }
+  | {
+      kind: 'sweep'
+      index: number
+      /** Timeline index of the profile's sketch */
+      sketch: number
+      profiles: number[]
+      operation: PlanOperation
+      /** Timeline index of the path's sketch, and the path in its coordinates */
+      pathSketch: number
+      path: SketchPath
+      corners: 'round' | 'transformed' | 'right'
+    }
+  | {
+      kind: 'mesh'
+      index: number
+      /** The mesh as stored in the design (see ribo-geometry's encodeMesh), in mm before scaling */
+      mesh: string
+      scale: number
+      /** A solid takes part in booleans; a reference is only shown */
+      mode: 'solid' | 'reference'
+      operation: PlanOperation
     }
   | {
       kind: 'revolve'

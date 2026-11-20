@@ -23,6 +23,8 @@ import type {
   Parameter,
   ProfileFeature,
   Revolve,
+  Sweep,
+  MeshImport,
   Sketch,
   SketchArc,
   SketchCircle,
@@ -48,6 +50,8 @@ export const isSketch = (o: Maybe): o is Sketch => isKindOf(o, L().SKETCH)
 export const isProfileFeature = (o: Maybe): o is ProfileFeature => isKindOf(o, L().PROFILE_FEATURE)
 export const isExtrude = (o: Maybe): o is Extrude => isKindOf(o, L().EXTRUDE)
 export const isRevolve = (o: Maybe): o is Revolve => isKindOf(o, L().REVOLVE)
+export const isSweep = (o: Maybe): o is Sweep => isKindOf(o, L().SWEEP)
+export const isMeshImport = (o: Maybe): o is MeshImport => isKindOf(o, L().MESH_IMPORT)
 export const isParameter = (o: Maybe): o is Parameter => isKindOf(o, L().PARAMETER)
 export const isEdgeFeature = (o: Maybe): o is EdgeFeature => isKindOf(o, L().EDGE_FEATURE)
 export const isFillet = (o: Maybe): o is Fillet => isKindOf(o, L().FILLET)

@@ -98,6 +98,16 @@ export class RiboPackage extends BasicEPackage {
     REVOLVE__AXIS_LINE: null as unknown as EAttribute | EReference,
     REVOLVE__AXIS: null as unknown as EAttribute | EReference,
     REVOLVE__ANGLE: null as unknown as EAttribute | EReference,
+    SWEEP: null as unknown as EClass,
+    SWEEP__PATH_SKETCH: null as unknown as EAttribute | EReference,
+    SWEEP__CORNERS: null as unknown as EAttribute | EReference,
+    MESH_IMPORT: null as unknown as EClass,
+    MESH_IMPORT__FILE_NAME: null as unknown as EAttribute | EReference,
+    MESH_IMPORT__MESH: null as unknown as EAttribute | EReference,
+    MESH_IMPORT__TRIANGLE_COUNT: null as unknown as EAttribute | EReference,
+    MESH_IMPORT__MODE: null as unknown as EAttribute | EReference,
+    MESH_IMPORT__OPERATION: null as unknown as EAttribute | EReference,
+    MESH_IMPORT__SCALE: null as unknown as EAttribute | EReference,
     EDGE_FEATURE: null as unknown as EClass,
     EDGE_FEATURE__EDGES: null as unknown as EAttribute | EReference,
     FILLET: null as unknown as EClass,
@@ -766,6 +776,89 @@ export class RiboPackage extends BasicEPackage {
     revolve_angle.setUpperBound(1);
     revolveClass.getEStructuralFeatures().push(revolve_angle);
     RiboPackage.Literals.REVOLVE__ANGLE = revolve_angle;
+
+    // Create Sweep class
+    const sweepClass = new BasicEClass();
+    sweepClass.setName('Sweep');
+    sweepClass.setAbstract(false);
+    sweepClass.setInterface(false);
+    this.getEClassifiers().push(sweepClass);
+    sweepClass.setEPackage(this);
+    RiboPackage.Literals.SWEEP = sweepClass;
+
+    // Create pathSketch feature
+    const sweep_pathSketch = new BasicEReference();
+    sweep_pathSketch.setContainment(false);
+    sweep_pathSketch.setName('pathSketch');
+    sweep_pathSketch.setLowerBound(0);
+    sweep_pathSketch.setUpperBound(1);
+    sweepClass.getEStructuralFeatures().push(sweep_pathSketch);
+    RiboPackage.Literals.SWEEP__PATH_SKETCH = sweep_pathSketch;
+
+    // Create corners feature
+    const sweep_corners = new BasicEAttribute();
+    sweep_corners.setName('corners');
+    sweep_corners.setLowerBound(1);
+    sweep_corners.setUpperBound(1);
+    sweepClass.getEStructuralFeatures().push(sweep_corners);
+    RiboPackage.Literals.SWEEP__CORNERS = sweep_corners;
+
+    // Create MeshImport class
+    const meshImportClass = new BasicEClass();
+    meshImportClass.setName('MeshImport');
+    meshImportClass.setAbstract(false);
+    meshImportClass.setInterface(false);
+    this.getEClassifiers().push(meshImportClass);
+    meshImportClass.setEPackage(this);
+    RiboPackage.Literals.MESH_IMPORT = meshImportClass;
+
+    // Create fileName feature
+    const meshImport_fileName = new BasicEAttribute();
+    meshImport_fileName.setName('fileName');
+    meshImport_fileName.setLowerBound(0);
+    meshImport_fileName.setUpperBound(1);
+    meshImportClass.getEStructuralFeatures().push(meshImport_fileName);
+    RiboPackage.Literals.MESH_IMPORT__FILE_NAME = meshImport_fileName;
+
+    // Create mesh feature
+    const meshImport_mesh = new BasicEAttribute();
+    meshImport_mesh.setName('mesh');
+    meshImport_mesh.setLowerBound(0);
+    meshImport_mesh.setUpperBound(1);
+    meshImportClass.getEStructuralFeatures().push(meshImport_mesh);
+    RiboPackage.Literals.MESH_IMPORT__MESH = meshImport_mesh;
+
+    // Create triangleCount feature
+    const meshImport_triangleCount = new BasicEAttribute();
+    meshImport_triangleCount.setName('triangleCount');
+    meshImport_triangleCount.setLowerBound(1);
+    meshImport_triangleCount.setUpperBound(1);
+    meshImportClass.getEStructuralFeatures().push(meshImport_triangleCount);
+    RiboPackage.Literals.MESH_IMPORT__TRIANGLE_COUNT = meshImport_triangleCount;
+
+    // Create mode feature
+    const meshImport_mode = new BasicEAttribute();
+    meshImport_mode.setName('mode');
+    meshImport_mode.setLowerBound(1);
+    meshImport_mode.setUpperBound(1);
+    meshImportClass.getEStructuralFeatures().push(meshImport_mode);
+    RiboPackage.Literals.MESH_IMPORT__MODE = meshImport_mode;
+
+    // Create operation feature
+    const meshImport_operation = new BasicEAttribute();
+    meshImport_operation.setName('operation');
+    meshImport_operation.setLowerBound(0);
+    meshImport_operation.setUpperBound(1);
+    meshImportClass.getEStructuralFeatures().push(meshImport_operation);
+    RiboPackage.Literals.MESH_IMPORT__OPERATION = meshImport_operation;
+
+    // Create scale feature
+    const meshImport_scale = new BasicEAttribute();
+    meshImport_scale.setName('scale');
+    meshImport_scale.setLowerBound(1);
+    meshImport_scale.setUpperBound(1);
+    meshImportClass.getEStructuralFeatures().push(meshImport_scale);
+    RiboPackage.Literals.MESH_IMPORT__SCALE = meshImport_scale;
 
     // Create EdgeFeature class
     const edgeFeatureClass = new BasicEClass();
@@ -1547,6 +1640,8 @@ export class RiboPackage extends BasicEPackage {
     (RiboPackage.Literals.PROFILE_FEATURE as BasicEClass).getESuperTypes().push(RiboPackage.Literals.FEATURE);
     (RiboPackage.Literals.EXTRUDE as BasicEClass).getESuperTypes().push(RiboPackage.Literals.PROFILE_FEATURE);
     (RiboPackage.Literals.REVOLVE as BasicEClass).getESuperTypes().push(RiboPackage.Literals.PROFILE_FEATURE);
+    (RiboPackage.Literals.SWEEP as BasicEClass).getESuperTypes().push(RiboPackage.Literals.PROFILE_FEATURE);
+    (RiboPackage.Literals.MESH_IMPORT as BasicEClass).getESuperTypes().push(RiboPackage.Literals.FEATURE);
     (RiboPackage.Literals.EDGE_FEATURE as BasicEClass).getESuperTypes().push(RiboPackage.Literals.FEATURE);
     (RiboPackage.Literals.FILLET as BasicEClass).getESuperTypes().push(RiboPackage.Literals.EDGE_FEATURE);
     (RiboPackage.Literals.CHAMFER as BasicEClass).getESuperTypes().push(RiboPackage.Literals.EDGE_FEATURE);
@@ -1604,6 +1699,13 @@ export class RiboPackage extends BasicEPackage {
     (RiboPackage.Literals.EXTRUDE__DISTANCE as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
     (RiboPackage.Literals.REVOLVE__AXIS_LINE as BasicEReference).setEType(RiboPackage.Literals.SKETCH_LINE);
     (RiboPackage.Literals.REVOLVE__ANGLE as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
+    (RiboPackage.Literals.SWEEP__PATH_SKETCH as BasicEReference).setEType(RiboPackage.Literals.SKETCH);
+    (RiboPackage.Literals.SWEEP__CORNERS as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
+    (RiboPackage.Literals.MESH_IMPORT__FILE_NAME as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
+    (RiboPackage.Literals.MESH_IMPORT__MESH as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
+    (RiboPackage.Literals.MESH_IMPORT__TRIANGLE_COUNT as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EInt')!);
+    (RiboPackage.Literals.MESH_IMPORT__MODE as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
+    (RiboPackage.Literals.MESH_IMPORT__SCALE as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
     (RiboPackage.Literals.EDGE_FEATURE__EDGES as BasicEReference).setEType(RiboPackage.Literals.EDGE_SELECTION);
     (RiboPackage.Literals.FILLET__RADIUS as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
     (RiboPackage.Literals.CHAMFER__DISTANCE as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);

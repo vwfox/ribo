@@ -135,7 +135,7 @@ function updateSketches() {
     return
   }
   const features = document.design.value.features.toArray()
-  const consumed = new Set(plan.features.flatMap((f) => (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'hole' ? [f.sketch] : [])))
+  const consumed = new Set(plan.features.flatMap((f) => (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'hole' ? [f.sketch] : f.kind === 'sweep' ? [f.sketch, f.pathSketch] : [])))
   const visible = new Set(plan.features.flatMap((f) => (f.kind === 'sketch' && !consumed.has(f.index) ? [f.index] : [])))
   const selected = document.selection.value
   const selectedSketch = sketchOf(selected) ?? (isHole(selected) ? selected.sketch : undefined)
@@ -269,7 +269,7 @@ function updateRegions() {
   }
   const index = props.document.design.value.features.indexOf(feature)
   const planFeature = props.document.plan.value.features.find((f) => f.index === index)
-  const picked = new Set(planFeature && (planFeature.kind === 'extrude' || planFeature.kind === 'revolve') ? planFeature.profiles : [])
+  const picked = new Set(planFeature && (planFeature.kind === 'extrude' || planFeature.kind === 'revolve' || planFeature.kind === 'sweep') ? planFeature.profiles : [])
   scene.setProfileRegions(planned, picked)
 }
 

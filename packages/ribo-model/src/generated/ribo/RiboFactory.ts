@@ -32,6 +32,10 @@ import type { Extrude } from './Extrude.js';
 import { ExtrudeImpl } from './ExtrudeImpl.js';
 import type { Revolve } from './Revolve.js';
 import { RevolveImpl } from './RevolveImpl.js';
+import type { Sweep } from './Sweep.js';
+import { SweepImpl } from './SweepImpl.js';
+import type { MeshImport } from './MeshImport.js';
+import { MeshImportImpl } from './MeshImportImpl.js';
 import type { Fillet } from './Fillet.js';
 import { FilletImpl } from './FilletImpl.js';
 import type { Chamfer } from './Chamfer.js';
@@ -162,6 +166,20 @@ export class RiboFactory extends BasicEFactory {
   }
 
   /**
+   * Create a new Sweep instance
+   */
+  createSweep(): Sweep {
+    return new SweepImpl();
+  }
+
+  /**
+   * Create a new MeshImport instance
+   */
+  createMeshImport(): MeshImport {
+    return new MeshImportImpl();
+  }
+
+  /**
    * Create a new Fillet instance
    */
   createFillet(): Fillet {
@@ -274,6 +292,10 @@ export class RiboFactory extends BasicEFactory {
         return this.createExtrude();
       case 'Revolve':
         return this.createRevolve();
+      case 'Sweep':
+        return this.createSweep();
+      case 'MeshImport':
+        return this.createMeshImport();
       case 'Fillet':
         return this.createFillet();
       case 'Chamfer':

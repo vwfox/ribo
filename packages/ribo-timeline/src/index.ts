@@ -67,6 +67,16 @@ export async function activate(context: ModuleContext): Promise<void> {
       run: () => void document.addRevolve(),
     }),
     actions.register({
+      id: 'create.sweep',
+      label: 'Entlang Pfad (Profil an einer Linie entlangziehen)',
+      icon: 'pi pi-share-alt',
+      group: 'create',
+      order: 112,
+      visible: inModel,
+      enabled: () => document.design.value.features.toArray().filter(isSketch).length >= 2,
+      run: () => void document.addSweep(),
+    }),
+    actions.register({
       id: 'assemble.component',
       label: 'Neues Bauteil',
       icon: 'pi pi-th-large',

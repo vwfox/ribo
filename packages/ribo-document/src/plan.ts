@@ -14,6 +14,8 @@ import {
   isFastening,
   isHole,
   isShell,
+  isSweep,
+  isMeshImport,
   isLine,
   isProfileFeature,
   isRevolve,
@@ -29,7 +31,7 @@ import {
 import type { BuildPlan, FeatureProblem, Frame, HoleFeature, ModifierFeature, PlanCurve, PlanFeature, PlanOperation, PlanRegion, PocketFeature, Vec2, Vec3 } from 'ribo-contracts'
 import { pocketsFor } from 'ribo-parts'
 import { evaluateExpression, type Scope } from './expression'
-import { findRegions, frameFromNormal, offsetFrame, originFrame, regionAt, tiltFrame } from 'ribo-geometry'
+import { findRegions, frameFromNormal, offsetFrame, originFrame, regionAt, sketchPath, tiltFrame } from 'ribo-geometry'
 
 /**
  * Evaluates the parameters in declaration order. A parameter can use the ones
@@ -265,6 +267,13 @@ export function compilePlan(design: Design): CompiledPlan {
         planned.push({ kind: 'shell', index, faces, thickness: evaluate('Wandstärke', feature.thickness), depth })
         return
       }
+      if (isMeshImport(feature)) {
+        if (!feature.mesh) throw new Error('Das importierte Netz ist leer')
+        const scale = (feature.scale ?? '').trim() ? evaluate('Maßstab', feature.scale) : 1
+        if (!(scale > 0)) throw new Error('Der Maßstab muss größer als 0 sein')
+        planned.push({ kind: 'mesh', index, mesh: feature.mesh, scale, mode: feature.mode === 'Reference' ? 'reference' : 'solid', operation: feature.operation ?? 'NewBody' })
+        return
+      }
       if (!isProfileFeature(feature)) return
 
       const sketch = feature.sketch
@@ -289,6 +298,17 @@ export function compilePlan(design: Design): CompiledPlan {
           distance: evaluate('Abstand', feature.distance),
           direction: feature.direction ?? 'OneSide',
         })
+      } else if (isSweep(feature)) {
+        const pathSketch = feature.pathSketch
+        if (!pathSketch) throw new Error('Keine Pfadskizze gewählt')
+        if (pathSketch === sketch) throw new Error('Profil und Pfad brauchen zwei verschiedene Skizzen')
+        const pathPlan = sketchPlans.get(pathSketch)
+        if (!pathPlan) throw new Error(features.indexOf(pathSketch) > index ? 'Die Pfadskizze liegt in der Zeitleiste später' : 'Die Pfadskizze ist unterdrückt oder fehlerhaft')
+        // Both sketches must be drawn in the same component's coordinates
+        if (buildComponent(design, pathSketch) !== buildComponent(design, sketch)) throw new Error('Profil und Pfad müssen im selben Bauteil liegen')
+        // OpenCascade's 'transformed' corners fold the profile at a sharp bend; only round and mitred are offered
+        const corners = feature.corners === 'Right' ? 'right' : 'round'
+        planned.push({ kind: 'sweep', index, sketch: sketchPlan.index, profiles, operation, pathSketch: pathPlan.index, path: sketchPath(pathPlan.curves), corners })
       } else if (isRevolve(feature)) {
         const line = feature.axisLine
         let axis: { origin: Vec2; direction: Vec2 }

@@ -47,6 +47,7 @@ Der Ablauf orientiert sich an Fusion 360:
    - Ohne Auswahl werden die äußeren Profile genommen, Löcher bleiben also Löcher.
    - Im Ansichtsfenster Profile anklicken, um sie hinzuzufügen oder zu entfernen.
    - Drehen geht um eine Skizzenachse oder eine gewählte Linie.
+   - **Entlang Pfad**: zieht die Profile einer Skizze an einem Pfad aus einer zweiten Skizze entlang – deren Linien, Bögen oder ein Kreis, aneinandergereiht zu einem offenen oder geschlossenen Zug (Hilfslinien zählen nicht). Am besten beginnt der Pfad auf der Profilebene, z. B. Profil auf XZ und Pfad auf XY. Ecken rund oder scharf; Profile mit Löchern ergeben Rohre; mit *Schneiden* entstehen Nuten und Kanäle. Verzweigte oder getrennte Pfade werden gemeldet.
 9. **Bohrung** (H): an freien Punkten und Kreismittelpunkten einer Skizze. Einfach, Senkbohrung (Zylinderkopf) oder Kegelsenkung, Tiefe oder durch alles, Vorlagen M2–M8 für Durchgang, Zylinderkopf, Senkkopf, Gewindeeinsatz und Kernloch.
 10. **Konstruktionsebene**: Ursprungsebene, Körperfläche oder andere Ebene anklicken, dann Versatz und Neigung einstellen. Skizzen lassen sich darauf anlegen; ein Klick auf eine schräge Fläche bei „Skizze erstellen“ legt die Ebene automatisch an.
 11. **Abrunden** (F), **Fase**, **Schale**:
@@ -65,6 +66,10 @@ Der Ablauf orientiert sich an Fusion 360:
     - Überhänge über dem eingestellten Winkel und Wände unter der Mindestwandstärke, beides im Ansichtsfenster markierbar
     - Drucker-Vorlagen oder eigene Bettgröße, Material, Düse; gespeichert im Browser
 16. **Als 3MF exportieren** (Strg+E) für den Slicer, außerdem STL und **STEP** für andere CAD-Programme.
+17. **Netz importieren** (STL, 3MF): legt ohne aktives Bauteil ein neues Bauteil mit dem Dateinamen an, das sich wie jedes andere platzieren und verbinden lässt. Das Netz wird mit im Design gespeichert.
+   - **Körper**: Das Netz wird in einen echten Körper umgewandelt – Schneiden, Verbinden, Bohrungen, Abrunden und Schale wirken darauf. Dreiecke in einer Ebene werden zu einer Fläche zusammengefasst. Das Netz muss geschlossen sein; bis 100 000 Dreiecke. Die erste Umwandlung dauert je nach Größe einige Sekunden, danach wird sie wiederverwendet.
+   - **Referenz**: nur angezeigt, für Ausrichtung, Gelenke und Messen; auch für offene oder sehr feine Netze. Geht in den 3MF-/STL-Export mit, nicht in STEP.
+   - 3MF bringt Einheit und Platzierung mit (auch Slicer-Dateien mit Unterobjekten); STL kennt keine Einheit – mit **Maßstab** z. B. 25.4 für Zoll.
 
 **Bauteile und Beziehungen**
 - **Neues Bauteil** legt ein Bauteil an und macht es aktiv: Neue Skizzen und Features landen dort und wirken nur auf dessen Körper. Im Browser aktiviert der Kreis neben dem Namen ein Bauteil, das Auge blendet es aus. Jedes Bauteil (auch das Hauptbauteil) hat in den Eigenschaften eine *Farbe*: Farbfelder, freier Farbwähler oder *Automatisch*; gespeichert wird sie mit dem Design.
@@ -116,7 +121,7 @@ Der Aufbau folgt gene. Eine dünne Vite-App (`src/main.ts`) registriert die Shar
 | `ribo-fasteners` | Verschrauben (Aktion), Stückliste mit CSV-Export |
 | `ribo-parts` | Bibliothek: Normteil-Katalog (ISO-Schrauben, Muttern, Scheiben, ISO 273), Klemmlänge per Strahl durch die Körper, Schraubenwahl |
 | `ribo-print` | Druck-Checks (Bett, Überhänge, Wandstärke per BVH-Raycasting), Materialabschätzung, Export |
-| `ribo-io` | Neu, Öffnen, Speichern, Autosave, Export (3MF, STL, STEP) |
+| `ribo-io` | Neu, Öffnen, Speichern, Autosave, Export (3MF, STL, STEP), Netz-Import (STL, 3MF) |
 
 Der Datenfluss sieht so aus:
 1. Der `Design`-Baum ist ein EMF-Modell.

@@ -23,6 +23,8 @@ import {
   isProfileFeature,
   isRevolve,
   isSketch,
+  isSweep,
+  isMeshImport,
   isSketchConstraint,
   isSketchCurve,
   isSketchPoint,
@@ -37,6 +39,7 @@ import {
   type Fastening,
   type Joint,
   type JointOrigin,
+  type MeshImport,
   type Parameter,
   type ProfileFeature,
   type Sketch,
@@ -234,6 +237,42 @@ export class DesignDocument implements DocumentService {
     const extrude = this.factory.createExtrude()
     extrude.name = this.nextFeatureName('Extrusion')
     return this.addProfileFeature(extrude, 'Extrudieren', sketch)
+  }
+
+  addSweep(): ProfileFeature {
+    const sweep = this.factory.createSweep()
+    sweep.name = this.nextFeatureName('Zug')
+    // The profile: the selected sketch, else the one before the last; the path: the last other sketch
+    const sketches = this.design.value.features.toArray().filter(isSketch)
+    const selected = sketchOf(this.selection.value)
+    const profile = selected ?? sketches.at(-2) ?? sketches.at(-1)
+    sweep.pathSketch = sketches.filter((s) => s !== profile).at(-1) as Sketch
+    return this.addProfileFeature(sweep, 'Entlang Pfad', profile)
+  }
+
+  addMeshImport(mesh: { fileName: string; data: string; triangleCount: number; mode: 'Solid' | 'Reference' }): MeshImport {
+    const design = this.design.value
+    const feature = this.factory.createMeshImport()
+    const stem = mesh.fileName.replace(/\.[^.]+$/, '') || 'Netz'
+    feature.name = this.nextFeatureName('Import')
+    feature.fileName = mesh.fileName
+    feature.mesh = mesh.data
+    feature.triangleCount = mesh.triangleCount
+    feature.mode = mesh.mode
+    feature.operation = FeatureOperation.NewBody
+    this.history.record('Netz importieren', () => {
+      // Without an active component the mesh becomes a part of its own, to be placed and joined
+      if (!design.activeComponent) {
+        const component = this.factory.createComponent()
+        const taken = design.components.toArray().map((c) => c.name)
+        component.name = taken.includes(stem) ? this.uniqueName(`${stem} `, taken) : stem
+        design.components.add(component)
+        design.activeComponent = component
+      }
+      this.insertFeature(feature)
+    })
+    this.select(feature)
+    return feature
   }
 
   addRevolve(sketch?: Sketch): ProfileFeature {
@@ -655,6 +694,7 @@ export class DesignDocument implements DocumentService {
       if (isSketch(object)) {
         for (const feature of design.features.toArray()) {
           if (isHole(feature) && feature.sketch === object) feature.sketch = undefined as unknown as Sketch
+          if (isSweep(feature) && feature.pathSketch === object) feature.pathSketch = undefined as unknown as Sketch
         }
         for (const feature of design.features.toArray().filter(isProfileFeature)) {
           if (feature.sketch !== object) continue

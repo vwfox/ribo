@@ -21,6 +21,7 @@ import type {
   Shell,
   Parameter,
   ProfileFeature,
+  MeshImport,
   Sketch,
   SketchConstraint,
   SketchCurve,
@@ -114,6 +115,13 @@ export interface DocumentService {
   addConstructionPlane(pick: PlanePick): ConstructionPlane
   addExtrude(sketch?: Sketch): ProfileFeature
   addRevolve(sketch?: Sketch): ProfileFeature
+  /** Sweeps a profile along a path: profile from the selected (or second to last) sketch, path from the last other one */
+  addSweep(): ProfileFeature
+  /**
+   * Adds a mesh read from an STL or 3MF file. It goes into the active
+   * component, or without one into a new component named after the file.
+   */
+  addMeshImport(mesh: { fileName: string; data: string; triangleCount: number; mode: 'Solid' | 'Reference' }): MeshImport
   /** Removes an object and everything that only existed for it (constraints, orphaned points, references) */
   remove(object: EObject): void
   /** The sketches before the given feature in the timeline */

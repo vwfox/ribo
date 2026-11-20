@@ -211,6 +211,42 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="angle" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString" defaultValueLiteral="360"/>
   </eClassifiers>
 
+  <eClassifiers xsi:type="ecore:EClass" name="Sweep" eSuperTypes="#//ProfileFeature">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+      <details key="documentation" value="Sweeps the profiles along a path: the lines and arcs of pathSketch (construction curves left out), joined end to end into one open or closed chain. The profile keeps its place relative to the start of the path and turns with it."/>
+    </eAnnotations>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="pathSketch" eType="#//Sketch"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="corners" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString" defaultValueLiteral="Round">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+        <details key="documentation" value="How the sweep goes round a corner of the path: 'Round' or 'Right' (mitred)."/>
+      </eAnnotations>
+    </eStructuralFeatures>
+  </eClassifiers>
+
+  <eClassifiers xsi:type="ecore:EClass" name="MeshImport" eSuperTypes="#//Feature">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+      <details key="documentation" value="A triangle mesh imported from an STL or 3MF file, in mm. As a solid it is turned into a body that takes part in cuts, joins, holes and fillets; as a reference it is only shown, for aligning, joints and measuring."/>
+    </eAnnotations>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="fileName" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="mesh" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString" defaultValueLiteral="">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+        <details key="documentation" value="The mesh, deflated and base64 encoded: vertex count and triangle count (uint32), then xyz floats (float32) and vertex indexes (uint32), little endian."/>
+      </eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="triangleCount" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt" defaultValueLiteral="0"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="mode" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString" defaultValueLiteral="Solid">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+        <details key="documentation" value="'Solid' or 'Reference'."/>
+      </eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="operation" eType="#//FeatureOperation" defaultValueLiteral="NewBody"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="scale" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString" defaultValueLiteral="1">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+        <details key="documentation" value="Factor the mesh is scaled by around the origin, e.g. 25.4 for a file drawn in inches."/>
+      </eAnnotations>
+    </eStructuralFeatures>
+  </eClassifiers>
+
   <eClassifiers xsi:type="ecore:EEnum" name="SketchAxis">
     <eLiterals name="X"/>
     <eLiterals name="Y" value="1"/>

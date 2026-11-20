@@ -21,6 +21,8 @@ import {
   isHole,
   isLine,
   isShell,
+  isSweep,
+  isMeshImport,
   isParameter,
   isProfileFeature,
   isRevolve,
@@ -86,6 +88,37 @@ const sketchIndex = computed(() => {
   return index < 0 ? undefined : index
 })
 
+const MESH_MODES = [
+  { label: 'Körper', value: 'Solid' },
+  { label: 'Referenz', value: 'Reference' },
+]
+
+const CORNERS = [
+  { label: 'Rund', value: 'Round' },
+  { label: 'Scharf', value: 'Right' },
+]
+
+/** The sketches a sweep's path may come from: before it, not its profile's */
+const pathOptions = computed(() => {
+  const feature = selected.value
+  return sketches.value.flatMap((sketch, index) => (isSweep(feature) && sketch === feature.sketch ? [] : [{ label: sketch.name, value: index }]))
+})
+const pathIndex = computed(() => {
+  void props.document.revision.value
+  const feature = selected.value
+  if (!isSweep(feature) || !feature.pathSketch) return undefined
+  const index = sketches.value.indexOf(feature.pathSketch)
+  return index < 0 ? undefined : index
+})
+
+function setPath(index: number | undefined) {
+  const feature = selected.value
+  if (!isSweep(feature)) return
+  props.document.history.record('Pfad wählen', () => {
+    feature.pathSketch = (index === undefined ? undefined : sketches.value[index]) as Sketch
+  })
+}
+
 function setSketch(index: number | undefined) {
   const feature = selected.value
   const sketch = index === undefined ? undefined : sketches.value[index]
@@ -102,11 +135,11 @@ const profileInfo = computed(() => {
   const feature = selected.value
   if (!isProfileFeature(feature) || !feature.sketch) return undefined
   const index = design.value.features.indexOf(feature)
-  const planned = props.document.plan.value.features.find((f) => (f.kind === 'extrude' || f.kind === 'revolve') && f.index === index)
+  const planned = props.document.plan.value.features.find((f) => (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'sweep') && f.index === index)
   const regions = props.document.sketchPlan(feature.sketch)?.regions.length ?? 0
   return {
     automatic: feature.profiles.size() === 0,
-    used: planned && (planned.kind === 'extrude' || planned.kind === 'revolve') ? planned.profiles.length : 0,
+    used: planned && (planned.kind === 'extrude' || planned.kind === 'revolve' || planned.kind === 'sweep') ? planned.profiles.length : 0,
     regions,
   }
 })
@@ -614,6 +647,37 @@ function setAxis(value: string) {
         </div>
         <ExpressionField v-model="selected.angle" label="Winkel" unit="°" :document="document" />
       </template>
+      <template v-else-if="isSweep(selected)">
+        <div class="ribo-field">
+          <span class="ribo-field-label">Pfad</span>
+          <Select
+            :model-value="pathIndex"
+            :options="pathOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="Pfadskizze wählen"
+            size="small"
+            fluid
+            @update:model-value="setPath"
+          />
+          <small class="ribo-field-hint">
+            Linien und Bögen der Skizze, aneinandergereiht zu einem offenen oder geschlossenen Zug; Hilfslinien zählen nicht. Am besten beginnt der Pfad auf der
+            Ebene des Profils – das Profil wird von dort aus entlanggezogen und dreht sich mit.
+          </small>
+        </div>
+        <div class="ribo-field">
+          <span class="ribo-field-label">Ecken</span>
+          <SelectButton
+            :model-value="selected.corners ?? 'Round'"
+            :options="CORNERS"
+            option-label="label"
+            option-value="value"
+            :allow-empty="false"
+            size="small"
+            @update:model-value="selected.corners = $event"
+          />
+        </div>
+      </template>
     </template>
 
     <!-- Fillet / Chamfer -->
@@ -632,6 +696,53 @@ function setAxis(value: string) {
         </div>
         <small class="ribo-field-hint">Kanten im Ansichtsfenster anklicken, ein erneuter Klick entfernt sie. Die feinen Linien sind die Kanten vor dem Feature.</small>
       </div>
+    </template>
+
+    <!-- Imported mesh -->
+    <template v-else-if="isMeshImport(selected)">
+      <label class="ribo-field">
+        <span class="ribo-field-label">Name</span>
+        <InputText :model-value="selected.name" size="small" fluid @update:model-value="selected.name = $event ?? ''" />
+      </label>
+      <div class="ribo-field">
+        <span class="ribo-field-label">Datei</span>
+        <span>{{ selected.fileName }} · {{ selected.triangleCount.toLocaleString('de-DE') }} Dreiecke</span>
+      </div>
+      <div class="ribo-field">
+        <span class="ribo-field-label">Verwenden als</span>
+        <SelectButton
+          :model-value="selected.mode ?? 'Solid'"
+          :options="MESH_MODES"
+          option-label="label"
+          option-value="value"
+          :allow-empty="false"
+          size="small"
+          @update:model-value="selected.mode = $event"
+        />
+        <small class="ribo-field-hint">
+          <template v-if="selected.mode === 'Reference'">
+            Nur angezeigt: zum Ausrichten, für Gelenke und zum Messen. Schnitte, Bohrungen und Abrundungen wirken nicht darauf.
+          </template>
+          <template v-else>
+            Wird in einen Körper umgewandelt, der wie jeder andere geschnitten, gebohrt und abgerundet werden kann. Das Netz muss geschlossen sein; beim
+            ersten Mal dauert die Umwandlung je nach Größe einige Sekunden.
+          </template>
+        </small>
+      </div>
+      <div v-if="selected.mode !== 'Reference'" class="ribo-field">
+        <span class="ribo-field-label">Vorgang</span>
+        <Select
+          :model-value="selected.operation"
+          :options="OPERATIONS"
+          option-label="label"
+          option-value="value"
+          size="small"
+          fluid
+          @update:model-value="selected.operation = $event"
+        />
+      </div>
+      <ExpressionField v-model="selected.scale" label="Maßstab" unit="×" :document="document" />
+      <small class="ribo-field-hint">STL kennt keine Einheit: 25.4 für eine Datei in Zoll, 10 für cm.</small>
     </template>
 
     <!-- Shell -->
