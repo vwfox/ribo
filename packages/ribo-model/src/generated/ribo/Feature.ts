@@ -16,5 +16,6 @@ export interface Feature extends EObject {
   name?: string;
   suppressed?: boolean;
   component?: Component;
+  bodyHidden: boolean;
 
 }

@@ -15,6 +15,7 @@ export class ViewportController implements ViewportService {
   readonly moving = shallowRef<ModelComponent | undefined>()
   /** Whether the move gizmo translates or rotates */
   readonly moveMode = ref<'translate' | 'rotate'>('translate')
+  readonly measuring = ref(false)
   private scene: SceneView | undefined
   private bed: Vec3 = [220, 220, 250]
   private readonly layers = new Map<string, AnalysisLayer>()
@@ -62,6 +63,10 @@ export class ViewportController implements ViewportService {
   moveComponent(component: ModelComponent | undefined): void {
     this.moving.value = component
     this.moveMode.value = 'translate'
+  }
+
+  setMeasuring(on: boolean): void {
+    this.measuring.value = on
   }
 
   setMoveMode(mode: 'translate' | 'rotate'): void {

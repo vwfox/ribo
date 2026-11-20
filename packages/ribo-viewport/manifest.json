@@ -20,7 +20,8 @@
   ],
   "dependencies": [
     "ribo-app",
-    "ribo-document"
+    "ribo-document",
+    "ribo-kernel"
   ],
   "requiresService": [
     {
@@ -28,6 +29,9 @@
     },
     {
       "id": "ribo.document"
+    },
+    {
+      "id": "ribo.kernel"
     }
   ],
   "provides": [

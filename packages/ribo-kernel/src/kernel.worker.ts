@@ -8,6 +8,8 @@ import wasmUrl from 'replicad-opencascadejs/wasm?url'
 import { setOC, type Shape3D } from 'replicad'
 import { IDENTITY, meshDisplayBody, type TriangleMesh } from 'ribo-geometry'
 import { buildDesign, exportBodies, meshBody, messageOf, transformed } from './build'
+import { measure } from './measure'
+import { outlineOf } from './outline'
 import type { KernelRequest, KernelResponse } from './protocol'
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
@@ -44,8 +46,19 @@ function placeMesh(mesh: TriangleMesh, m: number[] | undefined): TriangleMesh {
 
 function handle(request: KernelRequest) {
   const started = performance.now()
-  const { bodies, components, references, problems } = buildDesign(request.plan)
+  const built = buildDesign(request.plan)
+  const { bodies, components, origins, references, problems } = built
   try {
+    if (request.type === 'measure') {
+      post({ id: request.id, type: 'measured', result: measure(built, request.picks, request.placements) })
+      return
+    }
+    if (request.type === 'outline') {
+      const body = bodies[request.body]
+      if (!body) throw new Error('Dieser Körper hat keine exakte Geometrie – nur Referenznetz')
+      post({ id: request.id, type: 'outlined', curves: outlineOf(body, request.frame) })
+      return
+    }
     if (request.type === 'export') {
       // Exported where the assembly puts them
       const placed = request.placements ? bodies.map((body, i) => transformed(body, request.placements![components[i]!] ?? IDENTITY)) : bodies
@@ -57,7 +70,10 @@ function handle(request: KernelRequest) {
       }
       return
     }
-    const meshes = [...bodies.map((body, i) => meshBody(body, components[i])), ...references.map((r) => meshDisplayBody(r.mesh, r.component))]
+    const meshes = [
+      ...bodies.map((body, i) => ({ ...meshBody(body, components[i]), origin: origins[i]! })),
+      ...references.map((r) => ({ ...meshDisplayBody(r.mesh, r.component), reference: true, origin: r.origin })),
+    ]
     const transfer = meshes.flatMap((m) => [m.vertices.buffer, m.normals.buffer, m.triangles.buffer, m.edges.buffer])
     post({ id: request.id, type: 'built', bodies: meshes, problems, duration: performance.now() - started }, transfer)
   } finally {

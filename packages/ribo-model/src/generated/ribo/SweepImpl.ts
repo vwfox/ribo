@@ -18,8 +18,8 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class SweepImpl extends ProfileFeatureImpl implements Sweep {
   // Feature ID Constants (eLiterals)
-  static readonly PATH_SKETCH: number = 6;
-  static readonly CORNERS: number = 7;
+  static readonly PATH_SKETCH: number = 7;
+  static readonly CORNERS: number = 8;
 
   // Private fields
   private _pathSketch?: Sketch;

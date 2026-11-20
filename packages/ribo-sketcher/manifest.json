@@ -10,13 +10,14 @@
     { "id": "@emfts/core", "versionRange": "^0.3.0-next.4" },
     { "id": "@eclipse-daanse/tsm", "versionRange": "^0.1.0-next.1" }
   ],
-  "dependencies": ["ribo-app", "ribo-document", "ribo-viewport"],
+  "dependencies": ["ribo-app", "ribo-document", "ribo-viewport", "ribo-kernel"],
   "provides": [{ "id": "ribo.sketcher" }],
   "requiresService": [
     { "id": "ribo.registry.panels" },
     { "id": "ribo.registry.actions" },
     { "id": "ribo.document" },
     { "id": "ribo.viewport" },
+    { "id": "ribo.kernel" },
     { "id": "ribo.notifier" }
   ]
 }

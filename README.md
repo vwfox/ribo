@@ -32,7 +32,7 @@ Der Ablauf orientiert sich an Fusion 360:
    - Kreis (C), 3-Punkt-Bogen (A), Polygon (P), Langloch, Punkt
    - Maße beim Zeichnen einfach eintippen. Tab wechselt das Feld, Enter übernimmt. Ausdrücke wie `breite/2` sind erlaubt.
    - Endpunkte fangen auf Punkte, Mittelpunkte und Kurven. Fast waagrechte oder senkrechte Linien bekommen automatisch H/V.
-3. **Projizieren** (J): Körperkanten anklicken; sie werden als fixierte, lila Referenzgeometrie übernommen (gerade Kanten als Linie, runde als Kreis/Bogen, sonst als Linienzug). Die rote X- und grüne Y-Achse lassen sich ebenso anklicken und werden zu Hilfs-Referenzlinien, z. B. als Spiegelachse.
+3. **Projizieren** (J): Körperkanten anklicken; sie werden als fixierte, lila Referenzgeometrie übernommen (gerade Kanten als Linie, runde als Kreis/Bogen, sonst als Linienzug). Die rote X- und grüne Y-Achse lassen sich ebenso anklicken und werden zu Hilfs-Referenzlinien, z. B. als Spiegelachse. **Umriss**: in einen Körper klicken (mit ⇧ immer, auch wo Kanten dicht liegen) übernimmt seinen ganzen Umriss auf der Skizzenebene – den Schatten entlang der Ebenennormale, exakt aus der Körpergeometrie berechnet, mit Löchern, ohne verdeckte Kanten; so entsteht z. B. auf einer Konstruktionsebene ein Profil vom Körper. Bei Referenznetzen kommt der Umriss aus den Dreiecken.
 4. **Ändern**: Abrunden (F), Stutzen (T), Hilfsgeometrie (X), Versatz (O), Spiegeln (M), rechteckiges und kreisförmiges Muster.
    - Versatz: Kurve anklicken, verbundene Kurven werden mitgenommen; Seite mit der Maus, Abstand eintippen.
    - Spiegeln und Muster: Kurven wählen (oder vorher auswählen), Enter, dann Spiegellinie bzw. Anzahl/Abstand.

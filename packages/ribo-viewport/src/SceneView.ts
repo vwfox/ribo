@@ -6,6 +6,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { frameFromNormal, originFrame } from 'ribo-geometry'
 import {
+  PLANE_BASIS,
   type AnalysisLayer,
   type Frame,
   type Matrix,
@@ -299,6 +300,23 @@ function regionShape(region: PlanRegion): THREE.Shape {
   return shape
 }
 
+/**
+ * The x axis for a sketch on a face with the given normal: of the axis
+ * directions lying in the face, the one most to the right on screen; on a
+ * slanted face the level direction in it, pointing right. Horizontal and
+ * vertical in the sketch then follow the part's edges.
+ */
+export function sketchXAxis(normal: THREE.Vector3, right: THREE.Vector3): THREE.Vector3 {
+  const n = normal.clone().normalize()
+  const axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].flatMap((a) => [a, a.clone().negate()])
+  const inPlane = axes.filter((a) => Math.abs(a.dot(n)) < 1e-6)
+  if (inPlane.length) return inPlane.reduce((best, a) => (a.dot(right) > best.dot(right) + 1e-9 ? a : best)).clone()
+  const level = new THREE.Vector3(0, 0, 1).cross(n)
+  if (level.lengthSq() < 1e-12) return new THREE.Vector3(1, 0, 0)
+  level.normalize()
+  return level.dot(right) < 0 ? level.negate() : level
+}
+
 /** Matrix that places plane-local (u, v, 0) shapes onto a sketch plane */
 function planeMatrix(frame: Frame): THREE.Matrix4 {
   const m = new THREE.Matrix4().makeBasis(v3(frame.x), v3(frame.y), v3(frame.normal))
@@ -331,6 +349,15 @@ export interface SceneCallbacks {
   onHandleDrag(position: number, phase: 'start' | 'move' | 'end'): void
   /** The move gizmo moved its component: the component's new placement */
   onComponentMove(placement: Matrix, phase: 'start' | 'move' | 'end'): void
+  /** A face or edge was clicked while measuring; undefined: a click beside the bodies */
+  onMeasurePick(target: MeasureTarget | undefined): void
+}
+
+/** A face or edge of a shown body, by its index in the body's faces or edge groups */
+export interface MeasureTarget {
+  data: BodyMesh
+  kind: 'face' | 'edge'
+  index: number
 }
 
 /** A drag handle: an arrow at `base + direction · position`, dragged along `direction` */
@@ -385,6 +412,9 @@ export class SceneView {
   private activeComponent = 0
   private modifier: ModifierPicking | undefined
   private jointPicking: false | 'any' | 'circles' = false
+  private measuring = false
+  /** The measured picks and the line of their shortest distance */
+  private readonly measureMarks = new THREE.Group()
   private readonly handleGroup = new THREE.Group()
   private handle: DragHandle | undefined
   private handleDrag: { offset: number } | undefined
@@ -451,7 +481,7 @@ export class SceneView {
     this.ortho.add(sun.clone())
     this.scene.add(this.camera, this.ortho)
 
-    this.scene.add(this.grid, this.bodies, this.regions, this.sketches, this.pickers, this.ghost, this.picked, this.hover, this.analysis, this.constructionPlanes, this.jointMarkers, this.fasteners, this.handleGroup, this.axes)
+    this.scene.add(this.grid, this.bodies, this.regions, this.sketches, this.pickers, this.ghost, this.picked, this.hover, this.analysis, this.constructionPlanes, this.jointMarkers, this.fasteners, this.handleGroup, this.measureMarks, this.axes)
     this.scene.add(this.moverProxy, this.mover.getHelper())
     this.buildGrid()
 
@@ -720,6 +750,52 @@ export class SceneView {
     this.jointPicking = on === true ? 'any' : on
     clearGroup(this.hover)
     this.requestRender()
+  }
+
+  /** Offers faces and edges for measuring, or stops */
+  setMeasuring(on: boolean): void {
+    this.measuring = on
+    clearGroup(this.hover)
+    if (!on) clearGroup(this.measureMarks)
+    this.input.style.cursor = ''
+    this.requestRender()
+  }
+
+  /** Marks the measured picks and, in assembly coordinates, the shortest distance between them */
+  setMeasureMarks(targets: MeasureTarget[], line?: [Vec3, Vec3]): void {
+    clearGroup(this.measureMarks)
+    for (const target of targets) {
+      const body = this.pickBodies.find((b) => b.data === target.data)
+      if (!body) continue
+      const mark =
+        target.kind === 'edge'
+          ? this.thickLine(body.edges[target.index]?.points ?? [], this.colors.regionPicked)
+          : this.faceHighlight(body.data, target.index, this.colors.regionPicked, 0.5)
+      this.measureMarks.add(this.place(mark, body.data.component))
+    }
+    if (line && Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1], line[1][2] - line[0][2]) > 1e-6) {
+      this.measureMarks.add(this.thickLine([v3(line[0]), v3(line[1])], this.colors.highlight))
+      for (const end of line) {
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 8), new THREE.MeshBasicMaterial({ color: this.colors.highlight, depthTest: false }))
+        dot.position.copy(v3(end))
+        dot.renderOrder = 9
+        this.measureMarks.add(dot)
+      }
+    }
+    this.requestRender()
+  }
+
+  /** The face or edge under the pointer for measuring: an edge right at the pointer wins, with Shift faces only */
+  private measureTargetAt(event: PointerEvent): { target: MeasureTarget; highlight: THREE.Object3D } | undefined {
+    const under = this.faceAt(event)
+    const edge = event.shiftKey ? undefined : this.edgeAt(event, under ? EDGE_OVER_FACE_PX : EDGE_PICK_PX, true)
+    if (edge) {
+      const body = this.pickBodies[edge.body]!
+      return { target: { data: body.data, kind: 'edge', index: edge.edge }, highlight: this.place(this.thickLine(body.edges[edge.edge]!.points, this.colors.highlight), body.data.component) }
+    }
+    if (!under) return undefined
+    const body = this.pickBodies[under.body]!
+    return { target: { data: body.data, kind: 'face', index: under.face }, highlight: this.place(this.faceHighlight(body.data, under.face, this.colors.highlight, 0.4), body.data.component) }
   }
 
   /** The colours chosen for the components (by component index, '' for automatic); used by the next setBodies */
@@ -1187,15 +1263,15 @@ export class SceneView {
     const normal = v3(face.plane.normal).transformDirection(toActive)
     const origin = v3(face.plane.origin).applyMatrix4(toActive)
     const point = hit.point.clone().applyMatrix4(this.matrixOf(this.activeComponent).clone().invert())
-    const [nx, ny, nz] = normal.toArray()
-    const [ox, oy, oz] = origin.toArray()
     const round = (value: number) => Math.round(value * 1e6) / 1e6
-    // Faces parallel to an origin plane become that plane with an offset; others a plane of their own
-    let pick: PlanePick
-    if (Math.abs(nz) > 0.9999) pick = { kind: 'origin', plane: 'XY', offset: round(oz) }
-    else if (Math.abs(ny) > 0.9999) pick = { kind: 'origin', plane: 'XZ', offset: round(-oy) }
-    else if (Math.abs(nx) > 0.9999) pick = { kind: 'origin', plane: 'YZ', offset: round(ox) }
-    else pick = { kind: 'face', origin: point.toArray() as Vec3, normal: [nx, ny, nz] }
+    // The sketch is looked at as the face was: its normal out of the face, its x the way that was to the right
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).transformDirection(this.matrixOf(this.activeComponent).clone().invert())
+    const x = sketchXAxis(normal, right)
+    // A face lying on an origin plane the same way round becomes that plane with an offset; any other a plane of its own
+    const plane = (['XY', 'XZ', 'YZ'] as const).find((p) => v3(PLANE_BASIS[p].normal).dot(normal) > 0.9999 && v3(PLANE_BASIS[p].x).dot(x) > 0.9999)
+    const pick: PlanePick = plane
+      ? { kind: 'origin', plane, offset: round(v3(PLANE_BASIS[plane].normal).dot(origin)) }
+      : { kind: 'face', origin: point.toArray() as Vec3, normal: normal.toArray() as Vec3, x: x.toArray() as Vec3 }
 
     const positions = new Float32Array(face.count * 3)
     for (let i = 0; i < face.count; i++) {
@@ -1388,7 +1464,13 @@ export class SceneView {
       return
     }
     if (pressed || this.view2d || this.handleDrag) return
-    if (this.jointPicking && !this.planePickResolve) {
+    if (this.measuring && !this.planePickResolve) {
+      clearGroup(this.hover)
+      const found = this.measureTargetAt(event)
+      if (found) this.hover.add(found.highlight)
+      this.input.style.cursor = found ? 'crosshair' : ''
+      this.requestRender()
+    } else if (this.jointPicking && !this.planePickResolve) {
       clearGroup(this.hover)
       const found = this.jointOriginAt(event)
       if (found) this.hover.add(found.highlight)
@@ -1404,6 +1486,10 @@ export class SceneView {
     if (!pressed || pressed.panning) return
     const moved = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y)
     if (pressed.button !== 0 || moved > CLICK_TOLERANCE_PX || this.view2d) return
+    if (this.measuring && !this.planePickResolve) {
+      this.callbacks.onMeasurePick(this.measureTargetAt(event)?.target)
+      return
+    }
     if (this.jointPicking && !this.planePickResolve) {
       const found = this.jointOriginAt(event)
       if (found) this.callbacks.onJointOrigin(found.pick)

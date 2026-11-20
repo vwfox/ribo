@@ -76,8 +76,10 @@ export interface BuiltDesign {
   bodies: Shape3D[]
   /** Component index of each body */
   components: number[]
+  /** Timeline index of the feature that started each body */
+  origins: number[]
   /** Imported meshes used as references: shown, but not part of the geometry */
-  references: { mesh: TriangleMesh; component: number }[]
+  references: { mesh: TriangleMesh; component: number; origin: number }[]
   problems: FeatureProblem[]
 }
 
@@ -683,16 +685,20 @@ function modify(bodies: Shape3D[], feature: ModifierFeature): { bodies: Shape3D[
 export function buildDesign(plan: BuildPlan): BuiltDesign {
   const sketches = new Map<number, SketchFeature>()
   const problems: FeatureProblem[] = []
-  let bodies: { shape: Shape3D; component: number }[] = []
+  let bodies: { shape: Shape3D; component: number; origin: number }[] = []
   const references: BuiltDesign['references'] = []
   const usedSolids = new Set<string>()
   const usedMeshes = new Set<string>()
 
-  /** Runs an operation on the bodies of one component; the others stay as they are */
-  const within = (component: number, operation: (own: Shape3D[]) => Shape3D[]) => {
-    const own = bodies.filter((b) => b.component === component).map((b) => b.shape)
+  /**
+   * Runs an operation on the bodies of one component; the others stay as
+   * they are. Operations keep the bodies in order and add new ones at the
+   * end: those were started by `feature`.
+   */
+  const within = (component: number, feature: number, operation: (own: Shape3D[]) => Shape3D[]) => {
+    const own = bodies.filter((b) => b.component === component)
     const others = bodies.filter((b) => b.component !== component)
-    bodies = [...others, ...operation(own).map((shape) => ({ shape, component }))]
+    bodies = [...others, ...operation(own.map((b) => b.shape)).map((shape, i) => ({ shape, component, origin: own[i]?.origin ?? feature }))]
   }
 
   for (const feature of plan.features) {
@@ -707,18 +713,18 @@ export function buildDesign(plan: BuildPlan): BuiltDesign {
         if (!(feature.scale > 0)) throw new Error('Der Maßstab muss größer als 0 sein')
         usedMeshes.add(feature.mesh)
         if (feature.mode === 'reference') {
-          references.push({ mesh: decoded(feature), component: feature.component })
+          references.push({ mesh: decoded(feature), component: feature.component, origin: feature.index })
           continue
         }
         const { solid, warning } = meshSolid(feature, usedSolids)
         if (warning) problems.push({ index: feature.index, message: warning })
-        within(feature.component, (own) => combine(own, solid, feature))
+        within(feature.component, feature.index, (own) => combine(own, solid, feature))
         continue
       }
       if (feature.kind === 'hole') {
         const sketch = sketches.get(feature.sketch)
         if (!sketch) throw new Error('Die Skizze dieser Bohrung ist nicht verfügbar')
-        within(feature.component, (own) => {
+        within(feature.component, feature.index, (own) => {
           if (own.length === 0) throw new Error('Kein Körper zum Bohren vorhanden')
           const tool = holeTool(sketch, feature)
           const next = own.map((body) => {
@@ -732,7 +738,7 @@ export function buildDesign(plan: BuildPlan): BuiltDesign {
         continue
       }
       if (feature.kind === 'pocket') {
-        within(feature.component, (own) => {
+        within(feature.component, feature.index, (own) => {
           const { bodies: next, hit, warning } = cutPocket(own, feature)
           if (!hit) problems.push({ index: feature.index, message: 'Senkung oder Mutterfalle: an der Bohrung kein Material gefunden' })
           if (warning) problems.push({ index: feature.index, message: warning })
@@ -741,7 +747,7 @@ export function buildDesign(plan: BuildPlan): BuiltDesign {
         continue
       }
       if (feature.kind === 'fillet' || feature.kind === 'chamfer' || feature.kind === 'shell') {
-        within(feature.component, (own) => {
+        within(feature.component, feature.index, (own) => {
           const { bodies: next, missing } = modify(own, feature)
           if (missing) problems.push({ index: feature.index, message: missing })
           return next
@@ -751,14 +757,14 @@ export function buildDesign(plan: BuildPlan): BuiltDesign {
       const sketch = sketches.get(feature.sketch)
       if (!sketch) throw new Error('Die Skizze dieses Features ist nicht verfügbar')
       const tool = toolOf(sketch, feature, sketches)
-      within(feature.component, (own) => combine(own, tool, feature))
+      within(feature.component, feature.index, (own) => combine(own, tool, feature))
     } catch (error) {
       problems.push({ index: feature.index, message: messageOf(error) })
     }
   }
 
   pruneCaches(usedSolids, usedMeshes)
-  return { bodies: bodies.map((b) => b.shape), components: bodies.map((b) => b.component), references, problems }
+  return { bodies: bodies.map((b) => b.shape), components: bodies.map((b) => b.component), origins: bodies.map((b) => b.origin), references, problems }
 }
 
 /** Places a shape with a rigid matrix (column-major) */
@@ -789,6 +795,20 @@ function planeOfGroup(mesh: { vertices: number[]; normals: number[]; triangles: 
   }
   const origin: Vec3 = [mesh.vertices[first * 3]!, mesh.vertices[first * 3 + 1]!, mesh.vertices[first * 3 + 2]!]
   return { origin, normal: n }
+}
+
+/**
+ * The B-rep face or edge shown as the index-th face group or edge group of
+ * meshBody's mesh: the groups carry the shapes' hash codes, which hold within
+ * one build only, so the body is meshed the same way again to find them.
+ */
+export function shownShape(body: Shape3D, kind: 'face' | 'edge', index: number): Face | Edge | undefined {
+  const id = kind === 'face' ? body.mesh(MESH_OPTIONS).faceGroups[index]?.faceId : body.meshEdges(MESH_OPTIONS).edgeGroups[index]?.edgeId
+  if (id === undefined) return undefined
+  const all: (Face | Edge)[] = kind === 'face' ? body.faces : body.edges
+  const found = all.find((shape) => shape.hashCode === id)
+  for (const shape of all) if (shape !== found) shape.delete()
+  return found
 }
 
 export function meshBody(body: Shape3D, component = 0): BodyMesh {

@@ -93,7 +93,7 @@ export function constructionFrame(plane: ConstructionPlane, evaluate: Evaluate, 
   let base: Frame
   switch (plane.base) {
     case 'Face':
-      base = frameFromNormal([plane.originX, plane.originY, plane.originZ], [plane.normalX, plane.normalY, plane.normalZ])
+      base = frameFromNormal([plane.originX, plane.originY, plane.originZ], [plane.normalX, plane.normalY, plane.normalZ], [plane.xX ?? 0, plane.xY ?? 0, plane.xZ ?? 0])
       break
     case 'Plane':
       if (!plane.reference) throw new Error('Keine Bezugsebene gewählt')

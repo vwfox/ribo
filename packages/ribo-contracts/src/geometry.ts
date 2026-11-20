@@ -224,6 +224,10 @@ export interface BodyMesh {
   volume: number
   /** Index of the component the body belongs to (0: the design itself) */
   component: number
+  /** An imported mesh shown for reference only: no exact geometry behind it */
+  reference?: boolean
+  /** Timeline index of the feature that started the body; it keeps whether the body is shown */
+  origin?: number
   /** Triangle ranges of the B-rep faces, with the plane of the planar ones */
   faces: BodyFace[]
 }
@@ -244,3 +248,49 @@ export interface BuildResult {
 }
 
 export type ExportFormat = 'stl' | 'step' | '3mf'
+
+/** A face or edge to measure: its index in a build result body's faces or edge groups */
+export interface MeasurePick {
+  body: number
+  kind: 'face' | 'edge'
+  index: number
+}
+
+/** What one picked face or edge is, in assembly coordinates */
+export interface MeasuredEntity {
+  kind: 'face' | 'edge'
+  /** line, circle, arc, curve; plane, cylinder, surface */
+  shape: 'line' | 'circle' | 'arc' | 'curve' | 'plane' | 'cylinder' | 'surface'
+  /** Edges: length, mm */
+  length?: number
+  /** Faces: area, mm² */
+  area?: number
+  /** Circles, arcs and cylinders */
+  radius?: number
+  /** Circles and arcs: centre */
+  center?: Vec3
+  /** Lines: direction; planes: normal; cylinders: axis */
+  direction?: Vec3
+}
+
+/** The measure of one or two picks, in assembly coordinates */
+export interface MeasureResult {
+  entities: MeasuredEntity[]
+  /** Two picks: their shortest distance and where it runs */
+  distance?: number
+  from?: Vec3
+  to?: Vec3
+  /** Two picks with directions (lines, planes, cylinder axes): the angle between them, degrees 0-90 */
+  angle?: number
+  /** Two circles or arcs: the distance of their centres */
+  centerDistance?: number
+}
+
+/** A piece of a body's outline projected onto a sketch plane, in sketch coordinates */
+export type ProjectedCurve =
+  | { kind: 'line'; from: Vec2; to: Vec2 }
+  | { kind: 'circle'; center: Vec2; radius: number }
+  /** Counter-clockwise from `from` to `to` */
+  | { kind: 'arc'; center: Vec2; from: Vec2; to: Vec2 }
+  /** Curves that are neither, e.g. a slanted circle seen as an ellipse, sampled */
+  | { kind: 'polyline'; points: Vec2[] }

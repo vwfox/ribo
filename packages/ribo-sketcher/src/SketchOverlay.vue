@@ -236,7 +236,17 @@ const snapMarker = computed(() => {
   void revision.value
   const snap = tool.value?.snapped()
   if (!snap || snap.kind === 'free' || !view.value) return undefined
-  return { kind: snap.kind, at: S(snap.at) }
+  // Lined up: dashed lines from what it lines up with
+  const guides =
+    snap.kind === 'align'
+      ? snap.guides.map((guide): [Vec2, Vec2] => {
+          if (guide.kind !== 'extension') return [S(pos(guide.point)), S(snap.at)]
+          const [a, b] = [pos(guide.line.start), pos(guide.line.end)]
+          const nearer = Math.hypot(a[0] - snap.at[0], a[1] - snap.at[1]) < Math.hypot(b[0] - snap.at[0], b[1] - snap.at[1]) ? a : b
+          return [S(nearer), S(snap.at)]
+        })
+      : []
+  return { kind: snap.kind, at: S(snap.at), guides }
 })
 
 // ------------------------------------------------------------------- fields
@@ -290,8 +300,12 @@ watch(
     if (!dimension) return
     dimensionText.value = dimension.expression ?? ''
     await nextTick()
-    dimensionInput.value?.focus()
-    dimensionInput.value?.select()
+    // After the click that placed the dimension has run its course: the mouse press would take the focus away again
+    setTimeout(() => {
+      if (controller.editing.value !== dimension) return
+      dimensionInput.value?.focus()
+      dimensionInput.value?.select()
+    })
   },
 )
 
@@ -467,11 +481,13 @@ const hintText = computed(() => {
       </g>
 
       <g v-if="snapMarker" class="snap">
+        <line v-for="(guide, i) in snapMarker.guides" :key="`g${i}`" class="guide" :x1="guide[0][0]" :y1="guide[0][1]" :x2="guide[1][0]" :y2="guide[1][1]" />
         <rect v-if="snapMarker.kind === 'point'" :x="snapMarker.at[0] - 6" :y="snapMarker.at[1] - 6" width="12" height="12" />
         <path
           v-else-if="snapMarker.kind === 'midpoint'"
           :d="`M${snapMarker.at[0]} ${snapMarker.at[1] - 7}L${snapMarker.at[0] + 7} ${snapMarker.at[1] + 5}L${snapMarker.at[0] - 7} ${snapMarker.at[1] + 5}Z`"
         />
+        <circle v-else-if="snapMarker.kind === 'intersection'" :cx="snapMarker.at[0]" :cy="snapMarker.at[1]" r="6" />
         <path v-else :d="`M${snapMarker.at[0] - 5} ${snapMarker.at[1] - 5}L${snapMarker.at[0] + 5} ${snapMarker.at[1] + 5}M${snapMarker.at[0] + 5} ${snapMarker.at[1] - 5}L${snapMarker.at[0] - 5} ${snapMarker.at[1] + 5}`" />
       </g>
     </svg>
@@ -671,7 +687,15 @@ const hintText = computed(() => {
   stroke-width: 3px;
 }
 
+.snap .guide {
+  stroke: #16a34a;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  opacity: 0.8;
+}
+
 .snap rect,
+.snap circle,
 .snap path {
   fill: none;
   stroke: #16a34a;

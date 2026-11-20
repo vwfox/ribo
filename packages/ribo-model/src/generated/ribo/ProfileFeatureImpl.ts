@@ -21,9 +21,9 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export abstract class ProfileFeatureImpl extends FeatureImpl implements ProfileFeature {
   // Feature ID Constants (eLiterals)
-  static readonly SKETCH: number = 3;
-  static readonly PROFILES: number = 4;
-  static readonly OPERATION: number = 5;
+  static readonly SKETCH: number = 4;
+  static readonly PROFILES: number = 5;
+  static readonly OPERATION: number = 6;
 
   // Private fields
   private _sketch?: Sketch;

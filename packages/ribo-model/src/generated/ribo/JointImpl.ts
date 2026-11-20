@@ -19,17 +19,17 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class JointImpl extends FeatureImpl implements Joint {
   // Feature ID Constants (eLiterals)
-  static readonly KIND: number = 3;
-  static readonly FIRST: number = 4;
-  static readonly SECOND: number = 5;
-  static readonly OFFSET: number = 6;
-  static readonly ANGLE: number = 7;
-  static readonly FLIP: number = 8;
-  static readonly SHIFT_X: number = 9;
-  static readonly SHIFT_Y: number = 10;
-  static readonly TILT_X: number = 11;
-  static readonly TILT_Y: number = 12;
-  static readonly ALIGN_ONLY: number = 13;
+  static readonly KIND: number = 4;
+  static readonly FIRST: number = 5;
+  static readonly SECOND: number = 6;
+  static readonly OFFSET: number = 7;
+  static readonly ANGLE: number = 8;
+  static readonly FLIP: number = 9;
+  static readonly SHIFT_X: number = 10;
+  static readonly SHIFT_Y: number = 11;
+  static readonly TILT_X: number = 12;
+  static readonly TILT_Y: number = 13;
+  static readonly ALIGN_ONLY: number = 14;
 
   // Private fields
   private _kind: JointKind = JointKind.Rigid;

@@ -4,7 +4,7 @@
 
 import { defineComponent, h, markRaw } from 'tsm:vue'
 import type { ModuleContext } from '@eclipse-daanse/tsm'
-import { ACTIONS, DOCUMENT, NOTIFIER, PANELS, SKETCHER, VIEWPORT, type ActionContribution } from 'ribo-contracts'
+import { ACTIONS, DOCUMENT, KERNEL, NOTIFIER, PANELS, SKETCHER, VIEWPORT, type ActionContribution } from 'ribo-contracts'
 import { CONSTRAINT_TOOLS, SketcherController } from './SketcherController'
 import SketchOverlay from './SketchOverlay.vue'
 import SketchPalette from './SketchPalette.vue'
@@ -52,7 +52,8 @@ export async function activate(context: ModuleContext): Promise<void> {
   const viewport = context.services.getRequired(VIEWPORT)
   const notifier = context.services.getRequired(NOTIFIER)
   const actions = context.services.getRequired(ACTIONS)
-  const controller = new SketcherController(document, viewport, notifier)
+  const kernel = context.services.getRequired(KERNEL)
+  const controller = new SketcherController(document, viewport, notifier, kernel)
   context.services.register(SKETCHER, controller)
 
   const overlay = markRaw(defineComponent({ name: 'RiboSketchOverlay', setup: () => () => h(SketchOverlay, { controller, document }) }))
@@ -110,7 +111,7 @@ export async function activate(context: ModuleContext): Promise<void> {
   register(tool('fillet', 'Abrunden', 'sketch-modify', 20, 'F'))
   register(tool('trim', 'Stutzen', 'sketch-modify', 21, 'T'))
   register(tool('offset', 'Versatz', 'sketch-modify', 23, 'O'))
-  register(tool('project', 'Projizieren (Körperkanten, Achsen)', 'sketch-create', 18, 'J'))
+  register(tool('project', 'Projizieren (Körperkanten, Umriss, Achsen)', 'sketch-create', 18, 'J'))
   register(tool('mirror', 'Spiegeln', 'sketch-modify', 24, 'M'))
   register(tool('rectPattern', 'Rechteckiges Muster', 'sketch-modify', 25))
   register(tool('circPattern', 'Kreisförmiges Muster', 'sketch-modify', 26))

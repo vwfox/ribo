@@ -30,7 +30,7 @@ import type {
 } from 'ribo-model'
 
 export * from './geometry'
-import type { BuildPlan, BuildResult, ExportFormat, FeatureProblem, Frame, Matrix, PlannedFeature, PlanPlane, Vec2, Vec3 } from './geometry'
+import type { BodyMesh, BuildPlan, BuildResult, ExportFormat, FeatureProblem, Frame, Matrix, MeasurePick, MeasureResult, PlannedFeature, PlanPlane, ProjectedCurve, Vec2, Vec3 } from './geometry'
 
 // ---------------------------------------------------------------------------
 // Kernel
@@ -45,6 +45,14 @@ export interface KernelService {
    * `placements` (per component index) bodies are exported where the assembly puts them.
    */
   export(plan: BuildPlan, format: ExportFormat, title?: string, placements?: Matrix[]): Promise<Blob>
+  /**
+   * The exact outline of a body seen straight along the frame's normal, in
+   * frame coordinates. `body` indexes the build result's bodies; `frame` is
+   * given in the coordinates of the body's component.
+   */
+  outline(plan: BuildPlan, body: number, frame: Frame): Promise<ProjectedCurve[]>
+  /** Measures one or two picked faces or edges, exactly, where the assembly puts them */
+  measure(plan: BuildPlan, picks: MeasurePick[], placements: Matrix[]): Promise<MeasureResult>
 }
 
 export const KERNEL = serviceId<KernelService>('ribo.kernel')
@@ -122,6 +130,18 @@ export interface DocumentService {
    * component, or without one into a new component named after the file.
    */
   addMeshImport(mesh: { fileName: string; data: string; triangleCount: number; mode: 'Solid' | 'Reference' }): MeshImport
+  /** Whether a body of the build result is shown: its component is, and the body itself is not hidden */
+  isBodyShown(body: BodyMesh): boolean
+  setBodyShown(body: BodyMesh, shown: boolean): void
+  /** Whether a sketch is drawn outside sketch mode: by its own setting, or until a feature uses it */
+  isSketchShown(sketch: Sketch): boolean
+  setSketchShown(sketch: Sketch, shown: boolean): void
+  /**
+   * Moves or copies a sketch into another component (undefined: the root),
+   * keeping its place in the assembly. Moving takes the features built on
+   * the sketch along. Returns the sketch in its new component.
+   */
+  transferSketch(sketch: Sketch, target: ModelComponent | undefined, mode: 'move' | 'copy'): Sketch
   /** Removes an object and everything that only existed for it (constraints, orphaned points, references) */
   remove(object: EObject): void
   /** The sketches before the given feature in the timeline */
@@ -196,7 +216,8 @@ export const DOCUMENT = serviceId<DocumentService>('ribo.document')
 /** A plane picked for a new sketch: an origin plane (axis-aligned faces become these), a slanted face, or a construction plane */
 export type PlanePick =
   | { kind: 'origin'; plane: PlanPlane; offset: number }
-  | { kind: 'face'; origin: Vec3; normal: Vec3 }
+  /** A face: its outward normal, and the in-plane direction that was to the right on screen when it was picked */
+  | { kind: 'face'; origin: Vec3; normal: Vec3; x?: Vec3 }
   /** Timeline index of the construction plane */
   | { kind: 'construction'; index: number }
 
@@ -232,6 +253,9 @@ export interface ViewportService {
   readonly moving: ShallowRef<ModelComponent | undefined>
   /** Shows the move gizmo on a component (drag to move or turn it), or ends moving with undefined */
   moveComponent(component: ModelComponent | undefined): void
+  /** Whether faces and edges are being picked for measuring */
+  readonly measuring: Ref<boolean>
+  setMeasuring(on: boolean): void
 }
 
 export interface AnalysisLayer {

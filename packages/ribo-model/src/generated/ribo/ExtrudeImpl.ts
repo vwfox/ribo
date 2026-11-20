@@ -18,8 +18,8 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class ExtrudeImpl extends ProfileFeatureImpl implements Extrude {
   // Feature ID Constants (eLiterals)
-  static readonly DISTANCE: number = 6;
-  static readonly DIRECTION: number = 7;
+  static readonly DISTANCE: number = 7;
+  static readonly DIRECTION: number = 8;
 
   // Private fields
   private _distance: string = "10";

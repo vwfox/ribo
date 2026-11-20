@@ -5,7 +5,7 @@
  */
 
 import type { EObject } from '@emfts/core'
-import type { DocumentService, Notifier, SketchView, Vec2 } from 'ribo-contracts'
+import type { DocumentService, Notifier, ProjectedCurve, SketchView, Vec2 } from 'ribo-contracts'
 import { closestPoint, crossings } from 'ribo-geometry'
 import {
   ConstraintKind,
@@ -68,6 +68,10 @@ export interface ToolContext {
   editDimension(dimension: Dimension): void
   /** Edges of the bodies, projected onto the sketch plane, as polylines in sketch coordinates */
   bodyEdges(): Vec2[][]
+  /** The body whose shadow on the sketch plane covers the point, with its outline from the mesh for a preview */
+  bodyAt(at: Vec2): { body: number; preview: Vec2[][] } | undefined
+  /** A body's outline on the sketch plane: exact from its geometry, or from the mesh of a reference */
+  bodyOutline(body: number): Promise<ProjectedCurve[]>
 }
 
 const sub = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]]
@@ -279,7 +283,26 @@ export class LineTool extends Tool {
   private first: SketchPoint | undefined
 
   hint() {
-    return this.last ? 'Nächsten Punkt klicken · Länge eintippen · Esc beendet die Linienkette' : 'Startpunkt klicken'
+    return this.last ? 'Nächsten Punkt klicken · ⇧ waagrecht/senkrecht · Länge eintippen · Esc beendet die Linienkette' : 'Startpunkt klicken'
+  }
+
+  override move(e: ToolPointer) {
+    this.cursor = this.target(e)
+  }
+
+  /**
+   * Where the next point goes: snapped, or with Shift straight across or up
+   * from the last point - then only snaps on that line count
+   */
+  private target(e: ToolPointer): Snap {
+    const last = this.last
+    if (!last || !e.shift) return this.ctx.snap(e.at, this.skip())
+    const from = pos(last)
+    const across = Math.abs(e.at[0] - from[0]) >= Math.abs(e.at[1] - from[1])
+    const locked: Vec2 = across ? [e.at[0], from[1]] : [from[0], e.at[1]]
+    const snap = this.ctx.snap(locked, this.skip())
+    const onLine = across ? Math.abs(snap.at[1] - from[1]) < 1e-9 : Math.abs(snap.at[0] - from[0]) < 1e-9
+    return onLine ? snap : { kind: 'free', at: locked }
   }
 
   override fields(): Field[] {
@@ -296,7 +319,7 @@ export class LineTool extends Tool {
       return
     }
     if (e.button !== 0) return
-    const snap = this.ctx.snap(e.at, this.skip())
+    const snap = this.target(e)
     const editor = this.ctx.editor
     if (!this.last) {
       this.record('Linie', () => {

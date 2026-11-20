@@ -19,17 +19,20 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class ConstructionPlaneImpl extends FeatureImpl implements ConstructionPlane {
   // Feature ID Constants (eLiterals)
-  static readonly BASE: number = 3;
-  static readonly REFERENCE: number = 4;
-  static readonly ORIGIN_X: number = 5;
-  static readonly ORIGIN_Y: number = 6;
-  static readonly ORIGIN_Z: number = 7;
-  static readonly NORMAL_X: number = 8;
-  static readonly NORMAL_Y: number = 9;
-  static readonly NORMAL_Z: number = 10;
-  static readonly OFFSET: number = 11;
-  static readonly ANGLE: number = 12;
-  static readonly TILT_AXIS: number = 13;
+  static readonly BASE: number = 4;
+  static readonly REFERENCE: number = 5;
+  static readonly ORIGIN_X: number = 6;
+  static readonly ORIGIN_Y: number = 7;
+  static readonly ORIGIN_Z: number = 8;
+  static readonly NORMAL_X: number = 9;
+  static readonly NORMAL_Y: number = 10;
+  static readonly NORMAL_Z: number = 11;
+  static readonly OFFSET: number = 12;
+  static readonly ANGLE: number = 13;
+  static readonly TILT_AXIS: number = 14;
+  static readonly X_X: number = 15;
+  static readonly X_Y: number = 16;
+  static readonly X_Z: number = 17;
 
   // Private fields
   private _base: PlaneBase = PlaneBase.XY;
@@ -43,6 +46,9 @@ export class ConstructionPlaneImpl extends FeatureImpl implements ConstructionPl
   private _offset: string = "0";
   private _angle: string = "0";
   private _tiltAxis: SketchAxis = SketchAxis.X;
+  private _xX: number = 0;
+  private _xY: number = 0;
+  private _xZ: number = 0;
 
   /**
    * Returns the EClass of this object
@@ -316,6 +322,78 @@ export class ConstructionPlaneImpl extends FeatureImpl implements ConstructionPl
     }
   }
 
+  get xX(): number {
+    return this._xX!;
+  }
+
+  set xX(value: number) {
+    const oldValue = this._xX;
+    this._xX = value;
+    if (this.eDeliver()) {
+      this.eNotify({
+        getNotifier: () => this,
+        getEventType: () => 1, // SET
+        getFeature: () => this.eClass().getEStructuralFeature(ConstructionPlaneImpl.X_X),
+        getOldValue: () => oldValue,
+        getNewValue: () => value,
+        getPosition: () => -1,
+        wasSet: () => true,
+        isTouch: () => false,
+        isReset: () => false,
+        getFeatureID: () => ConstructionPlaneImpl.X_X,
+        merge: () => false
+      });
+    }
+  }
+
+  get xY(): number {
+    return this._xY!;
+  }
+
+  set xY(value: number) {
+    const oldValue = this._xY;
+    this._xY = value;
+    if (this.eDeliver()) {
+      this.eNotify({
+        getNotifier: () => this,
+        getEventType: () => 1, // SET
+        getFeature: () => this.eClass().getEStructuralFeature(ConstructionPlaneImpl.X_Y),
+        getOldValue: () => oldValue,
+        getNewValue: () => value,
+        getPosition: () => -1,
+        wasSet: () => true,
+        isTouch: () => false,
+        isReset: () => false,
+        getFeatureID: () => ConstructionPlaneImpl.X_Y,
+        merge: () => false
+      });
+    }
+  }
+
+  get xZ(): number {
+    return this._xZ!;
+  }
+
+  set xZ(value: number) {
+    const oldValue = this._xZ;
+    this._xZ = value;
+    if (this.eDeliver()) {
+      this.eNotify({
+        getNotifier: () => this,
+        getEventType: () => 1, // SET
+        getFeature: () => this.eClass().getEStructuralFeature(ConstructionPlaneImpl.X_Z),
+        getOldValue: () => oldValue,
+        getNewValue: () => value,
+        getPosition: () => -1,
+        wasSet: () => true,
+        isTouch: () => false,
+        isReset: () => false,
+        getFeatureID: () => ConstructionPlaneImpl.X_Z,
+        merge: () => false
+      });
+    }
+  }
+
   // Reflective API
 
   /**
@@ -346,6 +424,12 @@ export class ConstructionPlaneImpl extends FeatureImpl implements ConstructionPl
         return this.angle;
       case ConstructionPlaneImpl.TILT_AXIS:
         return this.tiltAxis;
+      case ConstructionPlaneImpl.X_X:
+        return this.xX;
+      case ConstructionPlaneImpl.X_Y:
+        return this.xY;
+      case ConstructionPlaneImpl.X_Z:
+        return this.xZ;
       default:
         return super.eGet(feature);
     }
@@ -401,6 +485,18 @@ export class ConstructionPlaneImpl extends FeatureImpl implements ConstructionPl
         this.tiltAxis = newValue as SketchAxis;
         super.eSet(feature, newValue);
         break;
+      case ConstructionPlaneImpl.X_X:
+        this.xX = newValue as number;
+        super.eSet(feature, newValue);
+        break;
+      case ConstructionPlaneImpl.X_Y:
+        this.xY = newValue as number;
+        super.eSet(feature, newValue);
+        break;
+      case ConstructionPlaneImpl.X_Z:
+        this.xZ = newValue as number;
+        super.eSet(feature, newValue);
+        break;
       default:
         super.eSet(feature, newValue);
     }
@@ -434,6 +530,12 @@ export class ConstructionPlaneImpl extends FeatureImpl implements ConstructionPl
         return this._angle !== "0";
       case ConstructionPlaneImpl.TILT_AXIS:
         return this._tiltAxis !== SketchAxis.X;
+      case ConstructionPlaneImpl.X_X:
+        return this._xX !== 0;
+      case ConstructionPlaneImpl.X_Y:
+        return this._xY !== 0;
+      case ConstructionPlaneImpl.X_Z:
+        return this._xZ !== 0;
       default:
         return super.eIsSet(feature);
     }
@@ -477,6 +579,15 @@ export class ConstructionPlaneImpl extends FeatureImpl implements ConstructionPl
         return;
       case ConstructionPlaneImpl.TILT_AXIS:
         this._tiltAxis = SketchAxis.X;
+        return;
+      case ConstructionPlaneImpl.X_X:
+        this._xX = 0;
+        return;
+      case ConstructionPlaneImpl.X_Y:
+        this._xY = 0;
+        return;
+      case ConstructionPlaneImpl.X_Z:
+        this._xZ = 0;
         return;
       default:
         super.eUnset(feature);

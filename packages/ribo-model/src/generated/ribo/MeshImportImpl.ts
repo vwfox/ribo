@@ -18,12 +18,12 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class MeshImportImpl extends FeatureImpl implements MeshImport {
   // Feature ID Constants (eLiterals)
-  static readonly FILE_NAME: number = 3;
-  static readonly MESH: number = 4;
-  static readonly TRIANGLE_COUNT: number = 5;
-  static readonly MODE: number = 6;
-  static readonly OPERATION: number = 7;
-  static readonly SCALE: number = 8;
+  static readonly FILE_NAME: number = 4;
+  static readonly MESH: number = 5;
+  static readonly TRIANGLE_COUNT: number = 6;
+  static readonly MODE: number = 7;
+  static readonly OPERATION: number = 8;
+  static readonly SCALE: number = 9;
 
   // Private fields
   private _fileName?: string;

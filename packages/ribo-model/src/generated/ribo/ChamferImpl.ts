@@ -17,7 +17,7 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class ChamferImpl extends EdgeFeatureImpl implements Chamfer {
   // Feature ID Constants (eLiterals)
-  static readonly DISTANCE: number = 4;
+  static readonly DISTANCE: number = 5;
 
   // Private fields
   private _distance: string = "1";

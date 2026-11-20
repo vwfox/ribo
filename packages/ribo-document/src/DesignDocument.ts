@@ -6,12 +6,14 @@ import {
   OPTION_INDENT,
   URI,
   XMIResource,
+  EcoreUtil,
   type EObject,
   type Notification,
 } from '@emfts/core'
 import {
   RiboFactory,
   FeatureOperation,
+  PlaneBase,
   isBodyModifier,
   isComponent,
   isConstructionPlane,
@@ -24,7 +26,6 @@ import {
   isRevolve,
   isSketch,
   isSweep,
-  isMeshImport,
   isSketchConstraint,
   isSketchCurve,
   isSketchPoint,
@@ -49,7 +50,9 @@ import {
   type SketchPlane,
   type SketchPoint,
 } from 'ribo-model'
+import { PLANE_BASIS } from 'ribo-contracts'
 import type {
+  BodyMesh,
   BuildPlan,
   BuildResult,
   DocumentService,
@@ -67,7 +70,7 @@ import { evaluateExpression } from './expression'
 import { History } from './History'
 import { buildComponent, compilePlan, componentIndex, evaluateParameters, scopeOf, sketchCurves, sketchFrame, sketchRegions } from './plan'
 import { movedBy, solveAssembly } from './kinematics'
-import { IDENTITY, decompose, originFrame, regionAt } from 'ribo-geometry'
+import { IDENTITY, applyDirection, applyPoint, decompose, invert, multiply, originFrame, regionAt } from 'ribo-geometry'
 import type { SketchSolver } from './solver'
 
 const BUILD_DELAY_MS = 120
@@ -245,8 +248,9 @@ export class DesignDocument implements DocumentService {
     // The profile: the selected sketch, else the one before the last; the path: the last other sketch
     const sketches = this.design.value.features.toArray().filter(isSketch)
     const selected = sketchOf(this.selection.value)
-    const profile = selected ?? sketches.at(-2) ?? sketches.at(-1)
-    sweep.pathSketch = sketches.filter((s) => s !== profile).at(-1) as Sketch
+    const profile = selected ?? sketches[sketches.length - 2] ?? sketches[sketches.length - 1]
+    const others = sketches.filter((s) => s !== profile)
+    sweep.pathSketch = others[others.length - 1] as Sketch
     return this.addProfileFeature(sweep, 'Entlang Pfad', profile)
   }
 
@@ -273,6 +277,114 @@ export class DesignDocument implements DocumentService {
     })
     this.select(feature)
     return feature
+  }
+
+  // ------------------------------------------------------------ visibility
+
+  private isComponentShown(index: number): boolean {
+    return (index === 0 ? this.design.value : this.componentAt(index))?.visible !== false
+  }
+
+  isBodyShown(body: BodyMesh): boolean {
+    if (!this.isComponentShown(body.component)) return false
+    const origin = body.origin === undefined ? undefined : this.design.value.features.toArray()[body.origin]
+    return !origin?.bodyHidden
+  }
+
+  setBodyShown(body: BodyMesh, shown: boolean): void {
+    const origin = body.origin === undefined ? undefined : this.design.value.features.toArray()[body.origin]
+    if (!origin || !origin.bodyHidden === shown) return
+    this.history.record(shown ? 'Körper einblenden' : 'Körper ausblenden', () => {
+      origin.bodyHidden = !shown
+    })
+  }
+
+  isSketchShown(sketch: Sketch): boolean {
+    if (!this.isComponentShown(this.componentIndexOf(sketch))) return false
+    if (sketch.visibility === 'Hidden') return false
+    if (sketch.visibility === 'Shown') return true
+    // Automatic: shown until a feature uses it
+    return !this.design.value.features
+      .toArray()
+      .some((f) => !f.suppressed && (((isProfileFeature(f) || isHole(f)) && f.sketch === sketch) || (isSweep(f) && f.pathSketch === sketch)))
+  }
+
+  setSketchShown(sketch: Sketch, shown: boolean): void {
+    this.history.record(shown ? 'Skizze einblenden' : 'Skizze ausblenden', () => {
+      sketch.visibility = shown ? 'Shown' : 'Hidden'
+    })
+  }
+
+  // ------------------------------------------------------------- transfer
+
+  transferSketch(sketch: Sketch, target: Component | undefined, mode: 'move' | 'copy'): Sketch {
+    const design = this.design.value
+    const from = this.componentIndexOf(sketch)
+    const to = componentIndex(design, target)
+    if (from === to && mode === 'move') return sketch
+    // Where the sketch's plane lies in the target component's coordinates, for the same place in the assembly
+    const placements = this.placements.value
+    const m = multiply(invert(placements[to] ?? IDENTITY), placements[from] ?? IDENTITY)
+    const frame = this.sketchPlan(sketch)?.frame
+    const sameCoordinates = m.every((v, i) => Math.abs(v - IDENTITY[i]!) < 1e-9)
+    const moved = frame && !sameCoordinates ? { origin: applyPoint(m, frame.origin), x: applyDirection(m, frame.x), y: applyDirection(m, frame.y), normal: applyDirection(m, frame.normal) } : undefined
+
+    let result = sketch
+    this.history.record(mode === 'move' ? 'Skizze verschieben' : 'Skizze kopieren', () => {
+      const subject = mode === 'copy' ? EcoreUtil.copy(sketch) : sketch
+      if (mode === 'copy') subject.name = `${sketch.name} (Kopie)`
+      subject.component = target as Component
+      // A new plane goes right before the moved sketch, or with a copy at the end of the target
+      const insert = (feature: Feature) => {
+        if (mode === 'copy') return this.insertFeature(feature)
+        this.insertAt(design.features.indexOf(sketch), feature)
+      }
+      if (moved) this.placeSketch(subject, moved, target, insert)
+      if (mode === 'copy') {
+        this.insertFeature(subject)
+      } else {
+        // The features built on the sketch come along
+        for (const f of design.features.toArray()) {
+          if (((isProfileFeature(f) || isHole(f)) && f.sketch === sketch) || (isSweep(f) && f.pathSketch === sketch)) f.component = target as Component
+        }
+      }
+      result = subject
+    })
+    this.select(result)
+    return result
+  }
+
+  /** Puts a sketch on the plane given by a frame: an origin plane where it is one, else a construction plane made for it */
+  private placeSketch(sketch: Sketch, frame: Frame, component: Component | undefined, insert: (feature: Feature) => void) {
+    const near = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]!) < 1e-9)
+    const round = (value: number) => `${Number(value.toFixed(6))}`
+    for (const plane of ['XY', 'XZ', 'YZ'] as const) {
+      const basis = PLANE_BASIS[plane]
+      const offset = frame.origin[0] * basis.normal[0] + frame.origin[1] * basis.normal[1] + frame.origin[2] * basis.normal[2]
+      if (near(frame.x, basis.x) && near(frame.y, basis.y) && near(frame.origin, basis.normal.map((n) => n * offset))) {
+        sketch.reference = undefined as never
+        sketch.plane = plane as SketchPlane
+        sketch.offset = round(offset)
+        return
+      }
+    }
+    const plane = this.factory.createConstructionPlane()
+    plane.name = this.nextFeatureName('Ebene')
+    plane.base = PlaneBase.Face
+    ;[plane.originX, plane.originY, plane.originZ] = frame.origin
+    ;[plane.normalX, plane.normalY, plane.normalZ] = frame.normal
+    ;[plane.xX, plane.xY, plane.xZ] = frame.x
+    plane.component = component as Component
+    insert(plane)
+    sketch.reference = plane
+    sketch.offset = '0'
+  }
+
+  /** Inserts a feature at a timeline index, moving the rollback markers behind it along */
+  private insertAt(index: number, feature: Feature) {
+    const design = this.design.value
+    design.features.addAt(index, feature)
+    for (const owner of this.markerOwners()) if ((owner.rollback ?? -1) > index) owner.rollback = owner.rollback + 1
   }
 
   addRevolve(sketch?: Sketch): ProfileFeature {
@@ -535,6 +647,7 @@ export class DesignDocument implements DocumentService {
       plane.base = 'Face'
       ;[plane.originX, plane.originY, plane.originZ] = pick.origin
       ;[plane.normalX, plane.normalY, plane.normalZ] = pick.normal
+      if (pick.x) [plane.xX, plane.xY, plane.xZ] = pick.x
     } else {
       plane.base = 'Plane'
       plane.reference = this.design.value.features.get(pick.index) as ConstructionPlane

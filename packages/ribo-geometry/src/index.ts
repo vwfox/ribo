@@ -4,3 +4,4 @@ export { originFrame, frameFromNormal, offsetFrame, tiltFrame, frameToWorld, wor
 export { IDENTITY, applyDirection, applyPoint, decompose, frameMatrix, invert, isIdentity, multiply, placement, rotation, translation } from './placement'
 export * from './path'
 export * from './mesh'
+export { Shadow } from './outline'

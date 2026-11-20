@@ -20,11 +20,13 @@ export abstract class FeatureImpl extends BasicEObject implements Feature {
   static readonly NAME: number = 0;
   static readonly SUPPRESSED: number = 1;
   static readonly COMPONENT: number = 2;
+  static readonly BODY_HIDDEN: number = 3;
 
   // Private fields
   private _name?: string;
   private _suppressed: boolean = false;
   private _component?: Component;
+  private _bodyHidden: boolean = false;
 
   /**
    * Returns the EClass of this object
@@ -106,6 +108,30 @@ export abstract class FeatureImpl extends BasicEObject implements Feature {
     }
   }
 
+  get bodyHidden(): boolean {
+    return this._bodyHidden!;
+  }
+
+  set bodyHidden(value: boolean) {
+    const oldValue = this._bodyHidden;
+    this._bodyHidden = value;
+    if (this.eDeliver()) {
+      this.eNotify({
+        getNotifier: () => this,
+        getEventType: () => 1, // SET
+        getFeature: () => this.eClass().getEStructuralFeature(FeatureImpl.BODY_HIDDEN),
+        getOldValue: () => oldValue,
+        getNewValue: () => value,
+        getPosition: () => -1,
+        wasSet: () => true,
+        isTouch: () => false,
+        isReset: () => false,
+        getFeatureID: () => FeatureImpl.BODY_HIDDEN,
+        merge: () => false
+      });
+    }
+  }
+
   // Reflective API
 
   /**
@@ -120,6 +146,8 @@ export abstract class FeatureImpl extends BasicEObject implements Feature {
         return this.suppressed;
       case FeatureImpl.COMPONENT:
         return this.component;
+      case FeatureImpl.BODY_HIDDEN:
+        return this.bodyHidden;
       default:
         return super.eGet(feature);
     }
@@ -143,6 +171,10 @@ export abstract class FeatureImpl extends BasicEObject implements Feature {
         this.component = newValue as Component;
         super.eSet(feature, newValue);
         break;
+      case FeatureImpl.BODY_HIDDEN:
+        this.bodyHidden = newValue as boolean;
+        super.eSet(feature, newValue);
+        break;
       default:
         super.eSet(feature, newValue);
     }
@@ -160,6 +192,8 @@ export abstract class FeatureImpl extends BasicEObject implements Feature {
         return this._suppressed !== false;
       case FeatureImpl.COMPONENT:
         return this._component !== undefined;
+      case FeatureImpl.BODY_HIDDEN:
+        return this._bodyHidden !== false;
       default:
         return super.eIsSet(feature);
     }
@@ -179,6 +213,9 @@ export abstract class FeatureImpl extends BasicEObject implements Feature {
         return;
       case FeatureImpl.COMPONENT:
         this._component = undefined;
+        return;
+      case FeatureImpl.BODY_HIDDEN:
+        this._bodyHidden = false;
         return;
       default:
         super.eUnset(feature);

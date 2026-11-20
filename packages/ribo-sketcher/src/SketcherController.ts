@@ -1,8 +1,8 @@
 import { ref, shallowRef } from 'vue'
 import type { EObject } from '@emfts/core'
-import type { DocumentService, Frame, Notifier, SketcherService, SketchView, Vec2, ViewportService } from 'ribo-contracts'
+import type { DocumentService, Frame, KernelService, Notifier, ProjectedCurve, SketcherService, SketchView, Vec2, ViewportService } from 'ribo-contracts'
 import { screenToSketch } from 'ribo-contracts'
-import { IDENTITY, applyDirection, applyPoint, worldToFrame } from 'ribo-geometry'
+import { IDENTITY, Shadow, applyDirection, applyPoint, invert, worldToFrame } from 'ribo-geometry'
 import { ConstraintKind, isSketchCurve, isSketchPoint, sketchOf, type ConstructionPlane, type Dimension, type Sketch, type SketchPoint } from 'ribo-model'
 import { layoutDimension, layoutGlyphs } from './annotations'
 import { SketchEditor, type Snap } from './SketchEditor'
@@ -57,6 +57,13 @@ export const CONSTRAINT_TOOLS: ConstraintToolInfo[] = [
  * State of sketch mode: which sketch is open, the current tool, the
  * selection inside the sketch, and the inline editor of a dimension.
  */
+/**
+ * A body with more faces than this is a mesh of facets rather than a
+ * modelled part: its outline comes from its triangles, which are its exact
+ * geometry, instead of from the kernel, for which its edges are too many
+ */
+const FACETED_FACES = 400
+
 export class SketcherController implements SketcherService {
   readonly active = shallowRef<Sketch | undefined>()
   readonly tool = ref('select')
@@ -76,6 +83,7 @@ export class SketcherController implements SketcherService {
     private readonly document: DocumentService,
     private readonly viewport: ViewportService,
     private readonly notifier: Notifier,
+    private readonly kernel: KernelService,
   ) {}
 
   // -------------------------------------------------------------- service
@@ -317,10 +325,12 @@ export class SketcherController implements SketcherService {
         this.editing.value = dimension
       },
       bodyEdges: () => this.bodyEdges(),
+      bodyAt: (at) => this.bodyAt(at),
+      bodyOutline: (body) => this.bodyOutline(body),
     }
   }
 
-  private edgeCache: { result: unknown; sketch: Sketch; placements: unknown; edges: Vec2[][] } | undefined
+  private edgeCache: { result: unknown; sketch: Sketch; placements: unknown; revision: number; edges: Vec2[][] } | undefined
 
   /** The sketch's plane where its component sits in the assembly */
   private worldFrame(sketch: Sketch): Frame | undefined {
@@ -330,16 +340,71 @@ export class SketcherController implements SketcherService {
     return { origin: applyPoint(m, frame.origin), x: applyDirection(m, frame.x), y: applyDirection(m, frame.y), normal: applyDirection(m, frame.normal) }
   }
 
+  private shadowCache: { result: unknown; sketch: Sketch; placements: unknown; shadows: Map<number, Shadow> } | undefined
+
+  /** Each body's shadow on the active sketch's plane, from its mesh; built when first asked for */
+  private shadow(body: number): Shadow | undefined {
+    const result = this.document.result.value
+    const sketch = this.active.value
+    const data = result?.bodies[body]
+    if (!result || !sketch || !data) return undefined
+    const placements = this.document.placements.value
+    if (this.shadowCache?.result !== result || this.shadowCache.sketch !== sketch || this.shadowCache.placements !== placements) {
+      this.shadowCache = { result, sketch, placements, shadows: new Map() }
+    }
+    let shadow = this.shadowCache.shadows.get(body)
+    if (!shadow) {
+      const frame = this.worldFrame(sketch)
+      if (!frame) return undefined
+      const placement = placements[data.component] ?? IDENTITY
+      shadow = new Shadow(data.vertices, data.triangles, (p) => {
+        const world = applyPoint(placement, p)
+        const [u, v] = worldToFrame(frame, world)
+        const d = [world[0] - frame.origin[0], world[1] - frame.origin[1], world[2] - frame.origin[2]]
+        return [u, v, d[0]! * frame.normal[0] + d[1]! * frame.normal[1] + d[2]! * frame.normal[2]]
+      })
+      this.shadowCache.shadows.set(body, shadow)
+    }
+    return shadow
+  }
+
+  private bodyAt(at: Vec2): { body: number; preview: Vec2[][] } | undefined {
+    const count = this.document.result.value?.bodies.length ?? 0
+    const bodies = this.document.result.value?.bodies ?? []
+    for (let body = 0; body < count; body++) {
+      if (!this.document.isBodyShown(bodies[body]!)) continue
+      const shadow = this.shadow(body)
+      if (shadow?.covers(at)) return { body, preview: shadow.outline() }
+    }
+    return undefined
+  }
+
+  private async bodyOutline(body: number): Promise<ProjectedCurve[]> {
+    const data = this.document.result.value?.bodies[body]
+    const sketch = this.active.value
+    const frame = sketch && this.worldFrame(sketch)
+    if (!data || !frame) return []
+    const fromMesh = () => (this.shadow(body)?.outline() ?? []).map((loop): ProjectedCurve => ({ kind: 'polyline', points: [...loop, loop[0]!] }))
+    // A reference has no exact geometry, and a body made of mesh facets has those as its exact geometry: both are outlined from their triangles
+    if (data.reference || data.faces.length > FACETED_FACES) return fromMesh()
+    // The kernel builds bodies in their component's coordinates: the plane goes there
+    const back = invert(this.document.placements.value[data.component] ?? IDENTITY)
+    const local: Frame = { origin: applyPoint(back, frame.origin), x: applyDirection(back, frame.x), y: applyDirection(back, frame.y), normal: applyDirection(back, frame.normal) }
+    return this.kernel.outline(this.document.plan.value, body, local)
+  }
+
   /** Body edges in sketch coordinates; projecting onto the plane just drops the normal part */
   private bodyEdges(): Vec2[][] {
     const result = this.document.result.value
     const sketch = this.active.value
     if (!result || !sketch) return []
-    if (this.edgeCache?.result === result && this.edgeCache.sketch === sketch && this.edgeCache.placements === this.document.placements.value) return this.edgeCache.edges
+    const revision = this.document.revision.value
+    if (this.edgeCache?.result === result && this.edgeCache.sketch === sketch && this.edgeCache.placements === this.document.placements.value && this.edgeCache.revision === revision) return this.edgeCache.edges
     const frame = this.worldFrame(sketch)
     if (!frame) return []
     const placements = this.document.placements.value
-    const edges = result.bodies.flatMap((body) =>
+    // Hidden bodies are out of the way: their edges cannot be picked
+    const edges = result.bodies.filter((body) => this.document.isBodyShown(body)).flatMap((body) =>
       body.edgeGroups.map(({ start, count }) => {
         const points: Vec2[] = []
         const placement = placements[body.component] ?? IDENTITY
@@ -351,7 +416,7 @@ export class SketcherController implements SketcherService {
         return points
       }),
     )
-    this.edgeCache = { result, sketch, placements, edges }
+    this.edgeCache = { result, sketch, placements, revision, edges }
     return edges
   }
 }

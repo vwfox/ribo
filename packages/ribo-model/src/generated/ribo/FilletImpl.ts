@@ -17,7 +17,7 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class FilletImpl extends EdgeFeatureImpl implements Fillet {
   // Feature ID Constants (eLiterals)
-  static readonly RADIUS: number = 4;
+  static readonly RADIUS: number = 5;
 
   // Private fields
   private _radius: string = "2";

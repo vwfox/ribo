@@ -50,6 +50,7 @@ export class RiboPackage extends BasicEPackage {
     FEATURE__NAME: null as unknown as EAttribute | EReference,
     FEATURE__SUPPRESSED: null as unknown as EAttribute | EReference,
     FEATURE__COMPONENT: null as unknown as EAttribute | EReference,
+    FEATURE__BODY_HIDDEN: null as unknown as EAttribute | EReference,
     SKETCH: null as unknown as EClass,
     SKETCH__PLANE: null as unknown as EAttribute | EReference,
     SKETCH__OFFSET: null as unknown as EAttribute | EReference,
@@ -57,6 +58,7 @@ export class RiboPackage extends BasicEPackage {
     SKETCH__POINTS: null as unknown as EAttribute | EReference,
     SKETCH__CURVES: null as unknown as EAttribute | EReference,
     SKETCH__CONSTRAINTS: null as unknown as EAttribute | EReference,
+    SKETCH__VISIBILITY: null as unknown as EAttribute | EReference,
     SKETCH_POINT: null as unknown as EClass,
     SKETCH_POINT__X: null as unknown as EAttribute | EReference,
     SKETCH_POINT__Y: null as unknown as EAttribute | EReference,
@@ -148,6 +150,9 @@ export class RiboPackage extends BasicEPackage {
     CONSTRUCTION_PLANE__OFFSET: null as unknown as EAttribute | EReference,
     CONSTRUCTION_PLANE__ANGLE: null as unknown as EAttribute | EReference,
     CONSTRUCTION_PLANE__TILT_AXIS: null as unknown as EAttribute | EReference,
+    CONSTRUCTION_PLANE__X_X: null as unknown as EAttribute | EReference,
+    CONSTRUCTION_PLANE__X_Y: null as unknown as EAttribute | EReference,
+    CONSTRUCTION_PLANE__X_Z: null as unknown as EAttribute | EReference,
     COMPONENT: null as unknown as EClass,
     COMPONENT__NAME: null as unknown as EAttribute | EReference,
     COMPONENT__GROUNDED: null as unknown as EAttribute | EReference,
@@ -365,6 +370,14 @@ export class RiboPackage extends BasicEPackage {
     featureClass.getEStructuralFeatures().push(feature_component);
     RiboPackage.Literals.FEATURE__COMPONENT = feature_component;
 
+    // Create bodyHidden feature
+    const feature_bodyHidden = new BasicEAttribute();
+    feature_bodyHidden.setName('bodyHidden');
+    feature_bodyHidden.setLowerBound(1);
+    feature_bodyHidden.setUpperBound(1);
+    featureClass.getEStructuralFeatures().push(feature_bodyHidden);
+    RiboPackage.Literals.FEATURE__BODY_HIDDEN = feature_bodyHidden;
+
     // Create Sketch class
     const sketchClass = new BasicEClass();
     sketchClass.setName('Sketch');
@@ -425,6 +438,14 @@ export class RiboPackage extends BasicEPackage {
     sketch_constraints.setUpperBound(-1);
     sketchClass.getEStructuralFeatures().push(sketch_constraints);
     RiboPackage.Literals.SKETCH__CONSTRAINTS = sketch_constraints;
+
+    // Create visibility feature
+    const sketch_visibility = new BasicEAttribute();
+    sketch_visibility.setName('visibility');
+    sketch_visibility.setLowerBound(1);
+    sketch_visibility.setUpperBound(1);
+    sketchClass.getEStructuralFeatures().push(sketch_visibility);
+    RiboPackage.Literals.SKETCH__VISIBILITY = sketch_visibility;
 
     // Create SketchPoint class
     const sketchPointClass = new BasicEClass();
@@ -1192,6 +1213,30 @@ export class RiboPackage extends BasicEPackage {
     constructionPlaneClass.getEStructuralFeatures().push(constructionPlane_tiltAxis);
     RiboPackage.Literals.CONSTRUCTION_PLANE__TILT_AXIS = constructionPlane_tiltAxis;
 
+    // Create xX feature
+    const constructionPlane_xX = new BasicEAttribute();
+    constructionPlane_xX.setName('xX');
+    constructionPlane_xX.setLowerBound(1);
+    constructionPlane_xX.setUpperBound(1);
+    constructionPlaneClass.getEStructuralFeatures().push(constructionPlane_xX);
+    RiboPackage.Literals.CONSTRUCTION_PLANE__X_X = constructionPlane_xX;
+
+    // Create xY feature
+    const constructionPlane_xY = new BasicEAttribute();
+    constructionPlane_xY.setName('xY');
+    constructionPlane_xY.setLowerBound(1);
+    constructionPlane_xY.setUpperBound(1);
+    constructionPlaneClass.getEStructuralFeatures().push(constructionPlane_xY);
+    RiboPackage.Literals.CONSTRUCTION_PLANE__X_Y = constructionPlane_xY;
+
+    // Create xZ feature
+    const constructionPlane_xZ = new BasicEAttribute();
+    constructionPlane_xZ.setName('xZ');
+    constructionPlane_xZ.setLowerBound(1);
+    constructionPlane_xZ.setUpperBound(1);
+    constructionPlaneClass.getEStructuralFeatures().push(constructionPlane_xZ);
+    RiboPackage.Literals.CONSTRUCTION_PLANE__X_Z = constructionPlane_xZ;
+
     // Create Component class
     const componentClass = new BasicEClass();
     componentClass.setName('Component');
@@ -1670,11 +1715,13 @@ export class RiboPackage extends BasicEPackage {
     (RiboPackage.Literals.FEATURE__NAME as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
     (RiboPackage.Literals.FEATURE__SUPPRESSED as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EBoolean')!);
     (RiboPackage.Literals.FEATURE__COMPONENT as BasicEReference).setEType(RiboPackage.Literals.COMPONENT);
+    (RiboPackage.Literals.FEATURE__BODY_HIDDEN as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EBoolean')!);
     (RiboPackage.Literals.SKETCH__OFFSET as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
     (RiboPackage.Literals.SKETCH__REFERENCE as BasicEReference).setEType(RiboPackage.Literals.CONSTRUCTION_PLANE);
     (RiboPackage.Literals.SKETCH__POINTS as BasicEReference).setEType(RiboPackage.Literals.SKETCH_POINT);
     (RiboPackage.Literals.SKETCH__CURVES as BasicEReference).setEType(RiboPackage.Literals.SKETCH_CURVE);
     (RiboPackage.Literals.SKETCH__CONSTRAINTS as BasicEReference).setEType(RiboPackage.Literals.SKETCH_CONSTRAINT);
+    (RiboPackage.Literals.SKETCH__VISIBILITY as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
     (RiboPackage.Literals.SKETCH_POINT__X as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EDouble')!);
     (RiboPackage.Literals.SKETCH_POINT__Y as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EDouble')!);
     (RiboPackage.Literals.SKETCH_POINT__ORIGIN as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EBoolean')!);
@@ -1735,6 +1782,9 @@ export class RiboPackage extends BasicEPackage {
     (RiboPackage.Literals.CONSTRUCTION_PLANE__NORMAL_Z as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EDouble')!);
     (RiboPackage.Literals.CONSTRUCTION_PLANE__OFFSET as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
     (RiboPackage.Literals.CONSTRUCTION_PLANE__ANGLE as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
+    (RiboPackage.Literals.CONSTRUCTION_PLANE__X_X as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EDouble')!);
+    (RiboPackage.Literals.CONSTRUCTION_PLANE__X_Y as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EDouble')!);
+    (RiboPackage.Literals.CONSTRUCTION_PLANE__X_Z as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EDouble')!);
     (RiboPackage.Literals.COMPONENT__NAME as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EString')!);
     (RiboPackage.Literals.COMPONENT__GROUNDED as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EBoolean')!);
     (RiboPackage.Literals.COMPONENT__VISIBLE as BasicEAttribute).setEType(getEcorePackage().getEClassifier('EBoolean')!);

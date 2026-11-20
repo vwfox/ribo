@@ -21,6 +21,16 @@ describe('findRegions', () => {
     expect(areas(rect(0, 0, 40, 30))).toEqual([1200])
   })
 
+  it('counts a rectangle drawn twice once', () => {
+    expect(areas([...rect(0, 0, 40, 30), ...rect(0, 0, 40, 30)])).toEqual([1200])
+  })
+
+  it('takes lines lying on longer ones as part of them', () => {
+    // Projected references along two sides, longer than the rectangle, and one running the other way
+    const curves = [...rect(-40, 5.6, 20, 20.6), line([-60, 5.6], [20, 5.6]), line([20, 20.6], [-22.5, 20.6]), line([20, 5.6], [20, 20.6])]
+    expect(areas(curves)).toEqual([900])
+  })
+
   it('makes an inner circle a hole and a region of its own', () => {
     const regions = findRegions([...rect(0, 0, 40, 30), circle([20, 15], 5)])
     expect(regions).toHaveLength(2)

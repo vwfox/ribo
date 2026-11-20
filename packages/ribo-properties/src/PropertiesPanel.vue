@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
@@ -87,6 +87,31 @@ const sketchIndex = computed(() => {
   const index = sketches.value.indexOf(feature.sketch)
   return index < 0 ? undefined : index
 })
+
+/** The component a sketch is moved or copied into, by component index */
+const transferTarget = ref<number>()
+const componentOptions = computed(() => {
+  void props.document.revision.value
+  return [{ label: 'Hauptbauteil', value: 0 }, ...design.value.components.toArray().map((c, i) => ({ label: c.name || `Bauteil ${i + 1}`, value: i + 1 }))]
+})
+/** The selected sketch's own component, by index */
+const sketchComponent = computed(() => {
+  void props.document.revision.value
+  return isSketch(selected.value) ? props.document.componentIndexOf(selected.value) : undefined
+})
+const usedBy = computed(() => {
+  void props.document.revision.value
+  const sketch = selected.value
+  if (!isSketch(sketch)) return 0
+  return design.value.features.toArray().filter((f) => ((isProfileFeature(f) || isHole(f)) && f.sketch === sketch) || (isSweep(f) && f.pathSketch === sketch)).length
+})
+
+function transfer(mode: 'move' | 'copy') {
+  const sketch = selected.value
+  const target = transferTarget.value
+  if (!isSketch(sketch) || target === undefined) return
+  props.document.transferSketch(sketch, props.document.componentAt(target), mode)
+}
 
 const MESH_MODES = [
   { label: 'Körper', value: 'Solid' },
@@ -574,6 +599,33 @@ function setAxis(value: string) {
       <div class="ribo-button-row">
         <Button label="Extrudieren" icon="pi pi-box" size="small" severity="secondary" @click="document.addExtrude(selected)" />
         <Button label="Drehen" icon="pi pi-sync" size="small" severity="secondary" @click="document.addRevolve(selected)" />
+      </div>
+      <div class="ribo-field">
+        <span class="ribo-field-label">In anderes Bauteil</span>
+        <Select
+          v-model="transferTarget"
+          :options="componentOptions"
+          option-label="label"
+          option-value="value"
+          placeholder="Bauteil wählen"
+          size="small"
+          fluid
+        />
+        <div class="ribo-button-row">
+          <Button
+            label="Verschieben"
+            icon="pi pi-arrow-right"
+            size="small"
+            severity="secondary"
+            :disabled="transferTarget === undefined || transferTarget === sketchComponent"
+            @click="transfer('move')"
+          />
+          <Button label="Kopieren" icon="pi pi-copy" size="small" severity="secondary" :disabled="transferTarget === undefined" @click="transfer('copy')" />
+        </div>
+        <small class="ribo-field-hint">
+          Die Skizze bleibt an ihrer Stelle in der Baugruppe.
+          <template v-if="usedBy"> Beim Verschieben wandern die {{ usedBy }} Features mit, die auf ihr aufbauen, samt ihren Körpern.</template>
+        </small>
       </div>
     </template>
 

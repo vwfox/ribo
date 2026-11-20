@@ -24,5 +24,6 @@ export interface Sketch extends Feature {
   points: EList<SketchPoint>;
   curves: EList<SketchCurve>;
   constraints: EList<SketchConstraint>;
+  visibility: string;
 
 }

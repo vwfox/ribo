@@ -326,8 +326,19 @@ export function findRegions(planCurves: PlanCurve[]): PlanRegion[] {
     }
   })
 
+  // A curve drawn twice, or lying on another one, leaves the same piece more than once: it counts once
+  const seen = new Set<string>()
+  const unique = edges.filter((edge) => {
+    const [a, b] = edge.from < edge.to ? [edge.from, edge.to] : [edge.to, edge.from]
+    const middle = pointAt(edge.curve, (edge.t0 + edge.t1) / 2)
+    const key = `${a},${b},${Math.round(middle[0] * 1e5)},${Math.round(middle[1] * 1e5)}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+
   // Drop dangling edges until every vertex has at least two edges
-  let alive = edges
+  let alive = unique
   for (;;) {
     const degree = new Map<number, number>()
     for (const e of alive) {

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import Button from 'primevue/button'
 import type { EObject } from '@emfts/core'
-import type { DocumentService } from 'ribo-contracts'
+import type { BodyMesh, DocumentService } from 'ribo-contracts'
 import { isConstructionPlane, isFastening, isJoint, isSketch, type Component, type Feature, type Sketch } from 'ribo-model'
 import { iconOf } from './icons'
 
@@ -24,7 +24,7 @@ interface Node {
   planes: Feature[]
   sketches: Sketch[]
   features: Feature[]
-  bodies: { volume: number; number: number }[]
+  bodies: { volume: number; number: number; mesh: BodyMesh }[]
 }
 
 const model = computed(() => {
@@ -43,7 +43,7 @@ const model = computed(() => {
       planes: own.filter(isConstructionPlane),
       sketches: own.filter(isSketch),
       features: own.filter((f) => !isSketch(f) && !isConstructionPlane(f)),
-      bodies: bodies.flatMap((b) => (b.component === index ? [{ volume: b.volume, number: ++number }] : [])),
+      bodies: bodies.flatMap((b) => (b.component === index ? [{ volume: b.volume, number: ++number, mesh: b }] : [])),
     }
   }
   return {
@@ -170,6 +170,17 @@ const groups = (node: Node) =>
             >
               <i :class="iconOf(feature)" /> <span class="name">{{ feature.name }}</span>
               <span v-if="isSketch(feature)" class="value">{{ feature.curves.size() }} Kurven</span>
+              <Button
+                v-if="isSketch(feature)"
+                v-tooltip="document.isSketchShown(feature) ? 'Skizze ausblenden' : 'Skizze einblenden'"
+                class="eye"
+                :class="{ off: !document.isSketchShown(feature) }"
+                :icon="document.isSketchShown(feature) ? 'pi pi-eye' : 'pi pi-eye-slash'"
+                size="small"
+                text
+                rounded
+                @click.stop="document.setSketchShown(feature, !document.isSketchShown(feature))"
+              />
             </li>
           </ul>
         </template>
@@ -180,9 +191,19 @@ const groups = (node: Node) =>
           <small>{{ node.bodies.length }}</small>
         </div>
         <ul v-if="!closed.has(`${node.index}bodies`)">
-          <li v-for="body in node.bodies" :key="body.number" class="static">
+          <li v-for="body in node.bodies" :key="body.number" class="static" :class="{ hidden: !document.isBodyShown(body.mesh) }">
             <i class="pi pi-box" /> <span class="name">Körper {{ body.number }}</span>
             <span class="value">{{ volumeText(body.volume) }}</span>
+            <Button
+              v-tooltip="document.isBodyShown(body.mesh) ? 'Körper ausblenden' : 'Körper einblenden'"
+              class="eye"
+              :class="{ off: !document.isBodyShown(body.mesh) }"
+              :icon="document.isBodyShown(body.mesh) ? 'pi pi-eye' : 'pi pi-eye-slash'"
+              size="small"
+              text
+              rounded
+              @click.stop="document.setBodyShown(body.mesh, !document.isBodyShown(body.mesh))"
+            />
           </li>
         </ul>
       </div>
@@ -310,6 +331,17 @@ li.broken .name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.eye.p-button {
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+}
+
+.eye.off,
+li.hidden .name {
+  opacity: 0.5;
 }
 
 .value {

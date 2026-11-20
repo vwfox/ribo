@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
-import type { BodyMesh, DocumentService, Vec3 } from 'ribo-contracts'
+import type { BodyMesh, DocumentService, KernelService, MeasuredEntity, MeasureResult, Vec3 } from 'ribo-contracts'
 import { IDENTITY, applyDirection, applyPoint, decompose, frameToWorld } from 'ribo-geometry'
-import { isBodyModifier, isEdgeFeature, isExtrude, isFastening, isHole, isJoint, isFillet, isProfileFeature, isShell, isSketch, sketchOf, type EdgeFeature, type ProfileFeature, type Shell } from 'ribo-model'
+import { isBodyModifier, isEdgeFeature, isExtrude, isFastening, isHole, isJoint, isFillet, isProfileFeature, isShell, isSketch, sketchOf, type EdgeFeature, type ProfileFeature, type Shell, type Sketch } from 'ribo-model'
 import { reportFastening, viewOf } from 'ribo-parts'
-import { SceneView, type SceneColors, type ShownScrew, type ViewDirection } from './SceneView'
+import { SceneView, type MeasureTarget, type SceneColors, type ShownScrew, type ViewDirection } from './SceneView'
 import type { ViewportController } from './ViewportController'
 
-const props = defineProps<{ document: DocumentService; controller: ViewportController }>()
+const props = defineProps<{ document: DocumentService; controller: ViewportController; kernel: KernelService }>()
 
 const root = ref<HTMLElement>()
 const container = ref<HTMLElement>()
@@ -90,11 +90,8 @@ const modifierBanner = computed(() => {
   return `Kanten zum ${isFillet(feature) ? 'Abrunden' : 'Fasen'} anklicken · erneuter Klick entfernt sie`
 })
 
-/** Bodies of components the user has not hidden */
-const shownBodies = (result: { bodies: BodyMesh[] } | undefined) =>
-  (result?.bodies ?? []).filter((b) =>
-    b.component === 0 ? props.document.design.value.visible !== false : props.document.componentAt(b.component)?.visible !== false,
-  )
+/** Bodies the user has not hidden, by themselves or with their component */
+const shownBodies = (result: { bodies: BodyMesh[] } | undefined) => (result?.bodies ?? []).filter((b) => props.document.isBodyShown(b))
 
 function updateBodies() {
   if (!scene) return
@@ -135,8 +132,7 @@ function updateSketches() {
     return
   }
   const features = document.design.value.features.toArray()
-  const consumed = new Set(plan.features.flatMap((f) => (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'hole' ? [f.sketch] : f.kind === 'sweep' ? [f.sketch, f.pathSketch] : [])))
-  const visible = new Set(plan.features.flatMap((f) => (f.kind === 'sketch' && !consumed.has(f.index) ? [f.index] : [])))
+  const visible = new Set(plan.features.flatMap((f) => (f.kind === 'sketch' && isSketch(features[f.index]) && document.isSketchShown(features[f.index] as Sketch) ? [f.index] : [])))
   const selected = document.selection.value
   const selectedSketch = sketchOf(selected) ?? (isHole(selected) ? selected.sketch : undefined)
   const feature = profileFeature.value
@@ -300,6 +296,83 @@ const movingHeld = computed(() => {
   return undefined
 })
 
+// --------------------------------------------------------------- measuring
+
+const measuring = computed(() => props.controller.measuring.value && !sketchMode.value)
+/** The picked faces or edges, one or two */
+const measurePicks = shallowRef<MeasureTarget[]>([])
+const measured = shallowRef<MeasureResult>()
+const measureError = ref<string>()
+const measureBusy = ref(false)
+let measureRun = 0
+
+function resetMeasure() {
+  measureRun++
+  measurePicks.value = []
+  measured.value = undefined
+  measureError.value = undefined
+  measureBusy.value = false
+  updateMeasureMarks()
+}
+
+function updateMeasureMarks() {
+  const result = measured.value
+  scene?.setMeasureMarks(measurePicks.value, result?.from && result.to ? [result.from, result.to] : undefined)
+}
+
+async function onMeasurePick(target: MeasureTarget | undefined) {
+  if (!target) return resetMeasure()
+  const same = (a: MeasureTarget) => a.data === target.data && a.kind === target.kind && a.index === target.index
+  // A third pick starts over; picking a pick again drops it
+  const kept = measurePicks.value.length >= 2 ? [] : measurePicks.value
+  const picks = kept.some(same) ? kept.filter((p) => !same(p)) : [...kept, target]
+  measurePicks.value = picks
+  measured.value = undefined
+  measureError.value = undefined
+  updateMeasureMarks()
+  if (picks.length === 0) return
+  const bodies = props.document.result.value?.bodies ?? []
+  const run = ++measureRun
+  measureBusy.value = true
+  try {
+    const result = await props.kernel.measure(
+      props.document.plan.value,
+      picks.map((p) => ({ body: bodies.indexOf(p.data), kind: p.kind, index: p.index })),
+      props.document.placements.value,
+    )
+    if (run !== measureRun) return
+    measured.value = result
+    updateMeasureMarks()
+  } catch (error) {
+    if (run === measureRun) measureError.value = (error as Error).message
+  } finally {
+    if (run === measureRun) measureBusy.value = false
+  }
+}
+
+const mm = (value: number) => value.toLocaleString('de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+const point = (p: Vec3) => p.map(mm).join(' · ')
+
+/** One line about a picked face or edge */
+function describeEntity(entity: MeasuredEntity): string {
+  switch (entity.shape) {
+    case 'line':
+      return `Gerade Kante · Länge ${mm(entity.length ?? 0)} mm`
+    case 'circle':
+      return `Kreis · ⌀ ${mm(2 * entity.radius!)} mm (r ${mm(entity.radius!)}) · Mitte ${point(entity.center!)}`
+    case 'arc':
+      return `Bogen · r ${mm(entity.radius!)} mm (⌀ ${mm(2 * entity.radius!)}) · Länge ${mm(entity.length ?? 0)} mm`
+    case 'curve':
+      return `Kurve · Länge ${mm(entity.length ?? 0)} mm`
+    case 'plane':
+      return `Ebene Fläche · ${mm(entity.area ?? 0)} mm²`
+    case 'cylinder':
+      return `Zylinderfläche · ⌀ ${mm(2 * entity.radius!)} mm (r ${mm(entity.radius!)})`
+    default:
+      return `Fläche · ${mm(entity.area ?? 0)} mm²`
+  }
+}
+
 const MOVE_MODES = [
   { label: 'Verschieben', value: 'translate' },
   { label: 'Drehen', value: 'rotate' },
@@ -340,7 +413,8 @@ function applyStep() {
 }
 
 function onKeyDown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && props.controller.picking.value) props.controller.cancelPick()
+  if (event.key === 'Escape' && measuring.value) props.controller.setMeasuring(false)
+  else if (event.key === 'Escape' && props.controller.picking.value) props.controller.cancelPick()
   else if (event.key === 'Escape' && movingComponent.value) props.controller.moveComponent(undefined)
   const target = event.target as HTMLElement | null
   if (event.key === 'Enter' && openStep.value && !target?.closest('input, textarea, select, [contenteditable="true"]')) {
@@ -368,6 +442,7 @@ onMounted(() => {
     },
     onHandleDrag,
     onComponentMove,
+    onMeasurePick: (target) => void onMeasurePick(target),
     onJointOrigin: (pick) => {
       const fastening = fasteningFeature.value
       if (fastening) {
@@ -391,6 +466,18 @@ onMounted(() => {
   )
   watch([movingComponent, movingHeld, () => props.controller.moveMode.value, () => props.document.result.value], updateMoving, { immediate: true })
   watch(
+    measuring,
+    (on) => {
+      resetMeasure()
+      scene?.setMeasuring(on)
+    },
+    { immediate: true },
+  )
+  // A new build replaces the bodies the picks were made on
+  watch([() => props.document.result.value, () => props.document.placements.value], () => {
+    if (measurePicks.value.length) resetMeasure()
+  })
+  watch(
     [() => props.document.result.value, () => props.document.placements.value, () => props.document.revision.value, () => props.document.selection.value, sketchMode],
     updateFasteners,
     { immediate: true },
@@ -403,7 +490,7 @@ onMounted(() => {
     },
   )
   watch(
-    [() => props.document.plan.value, () => props.document.selection.value, () => props.document.placements.value, sketchMode],
+    [() => props.document.plan.value, () => props.document.selection.value, () => props.document.placements.value, () => props.document.revision.value, sketchMode],
     () => {
       updateSketches()
       updateRegions()
@@ -450,6 +537,42 @@ onBeforeUnmount(() => {
     <div v-else-if="openStep" class="ribo-viewport-banner subtle step">
       <span>{{ modifierBanner ?? (isExtrude(profileFeature) ? 'Profile anklicken · Pfeil ziehen ändert den Abstand' : 'Profile anklicken, um sie hinzuzufügen oder zu entfernen') }}</span>
       <Button label="OK" icon="pi pi-check" severity="success" size="small" @click="applyStep" />
+    </div>
+
+    <div v-if="measuring" class="ribo-viewport-measure">
+      <div class="head">
+        <i class="pi pi-arrows-h" /> <strong>Messen</strong>
+        <Button v-tooltip="'Beenden (Esc)'" icon="pi pi-times" size="small" text rounded @click="controller.setMeasuring(false)" />
+      </div>
+      <p v-if="!measurePicks.length" class="hint">Fläche oder Kante anklicken, dann eine zweite für Abstand und Winkel. <kbd>⇧</kbd> nur Flächen · Klick daneben setzt zurück.</p>
+      <template v-else>
+        <p v-if="measureBusy" class="hint">Messe …</p>
+        <p v-else-if="measureError" class="error">{{ measureError }}</p>
+        <template v-else-if="measured">
+          <div v-for="(entity, i) in measured.entities" :key="i" class="entity">
+            <span class="number">{{ i + 1 }}</span> {{ describeEntity(entity) }}
+          </div>
+          <dl v-if="measured.distance !== undefined">
+            <dt>Abstand</dt>
+            <dd>
+              <strong>{{ mm(measured.distance) }} mm</strong>
+            </dd>
+            <template v-if="measured.from && measured.to && measured.distance > 1e-9">
+              <dt>ΔX · ΔY · ΔZ</dt>
+              <dd>{{ point([measured.to[0] - measured.from[0], measured.to[1] - measured.from[1], measured.to[2] - measured.from[2]]) }}</dd>
+            </template>
+            <template v-if="measured.angle !== undefined">
+              <dt>Winkel</dt>
+              <dd>{{ measured.angle.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}°</dd>
+            </template>
+            <template v-if="measured.centerDistance !== undefined">
+              <dt>Mittelpunkte</dt>
+              <dd>{{ mm(measured.centerDistance) }} mm</dd>
+            </template>
+          </dl>
+          <p v-else class="hint">Eine zweite Fläche oder Kante anklicken für Abstand und Winkel.</p>
+        </template>
+      </template>
     </div>
 
     <div v-if="!sketchMode" class="ribo-viewport-views">
@@ -515,6 +638,71 @@ kbd {
   padding: 0 0.3rem;
   border-radius: 3px;
   border: 1px solid currentColor;
+}
+
+.ribo-viewport-measure {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  width: min(24rem, calc(100% - 5rem));
+  padding: 0.5rem 0.75rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--p-content-border-color);
+  background: color-mix(in srgb, var(--p-content-background) 92%, transparent);
+  color: var(--p-text-color);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ribo-viewport-measure .head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ribo-viewport-measure .head strong {
+  flex: 1;
+}
+
+.ribo-viewport-measure .hint {
+  margin: 0.25rem 0 0;
+  color: var(--p-text-muted-color);
+}
+
+.ribo-viewport-measure .error {
+  margin: 0.25rem 0 0;
+  color: var(--p-red-500);
+}
+
+.ribo-viewport-measure .entity {
+  margin-top: 0.3rem;
+}
+
+.ribo-viewport-measure .number {
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.25rem;
+  border-radius: 50%;
+  background: var(--p-primary-color);
+  color: var(--p-primary-contrast-color);
+  font-size: 0.7rem;
+}
+
+.ribo-viewport-measure dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0.5rem 0 0;
+}
+
+.ribo-viewport-measure dt {
+  color: var(--p-text-muted-color);
+}
+
+.ribo-viewport-measure dd {
+  margin: 0;
 }
 
 .ribo-viewport-views {

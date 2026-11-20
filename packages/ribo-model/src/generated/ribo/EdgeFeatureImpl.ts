@@ -19,7 +19,7 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export abstract class EdgeFeatureImpl extends FeatureImpl implements EdgeFeature {
   // Feature ID Constants (eLiterals)
-  static readonly EDGES: number = 3;
+  static readonly EDGES: number = 4;
 
   // Private fields
   private _edges!: EList<EdgeSelection>;

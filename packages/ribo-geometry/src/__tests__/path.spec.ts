@@ -25,12 +25,7 @@ describe('sketchPath', () => {
   it('flips an arc run backwards to clockwise', () => {
     // The arc runs counter-clockwise from (10,0) to (0,10); the line ends at (0,10), so the arc is walked back
     const path = sketchPath([line([-10, 10], [0, 10]), arc([0, 0], 10, [10, 0], [0, 10])])
-    const last = path.segments[1]!
-    expect(last.kind).toBe('arc')
-    if (last.kind === 'arc') {
-      expect(last.from).toEqual([0, 10])
-      expect(last.clockwise).toBe(true)
-    }
+    expect(path.segments[1]).toMatchObject({ kind: 'arc', from: [0, 10], clockwise: true })
   })
 
   it('takes a lone circle as a closed path', () => {

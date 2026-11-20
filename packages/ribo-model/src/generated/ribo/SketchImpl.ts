@@ -23,12 +23,13 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class SketchImpl extends FeatureImpl implements Sketch {
   // Feature ID Constants (eLiterals)
-  static readonly PLANE: number = 3;
-  static readonly OFFSET: number = 4;
-  static readonly REFERENCE: number = 5;
-  static readonly POINTS: number = 6;
-  static readonly CURVES: number = 7;
-  static readonly CONSTRAINTS: number = 8;
+  static readonly PLANE: number = 4;
+  static readonly OFFSET: number = 5;
+  static readonly REFERENCE: number = 6;
+  static readonly POINTS: number = 7;
+  static readonly CURVES: number = 8;
+  static readonly CONSTRAINTS: number = 9;
+  static readonly VISIBILITY: number = 10;
 
   // Private fields
   private _plane: SketchPlane = SketchPlane.XY;
@@ -37,6 +38,7 @@ export class SketchImpl extends FeatureImpl implements Sketch {
   private _points!: EList<SketchPoint>;
   private _curves!: EList<SketchCurve>;
   private _constraints!: EList<SketchConstraint>;
+  private _visibility: string = "";
 
   /**
    * Returns the EClass of this object
@@ -139,6 +141,30 @@ export class SketchImpl extends FeatureImpl implements Sketch {
     return this._constraints;
   }
 
+  get visibility(): string {
+    return this._visibility!;
+  }
+
+  set visibility(value: string) {
+    const oldValue = this._visibility;
+    this._visibility = value;
+    if (this.eDeliver()) {
+      this.eNotify({
+        getNotifier: () => this,
+        getEventType: () => 1, // SET
+        getFeature: () => this.eClass().getEStructuralFeature(SketchImpl.VISIBILITY),
+        getOldValue: () => oldValue,
+        getNewValue: () => value,
+        getPosition: () => -1,
+        wasSet: () => true,
+        isTouch: () => false,
+        isReset: () => false,
+        getFeatureID: () => SketchImpl.VISIBILITY,
+        merge: () => false
+      });
+    }
+  }
+
   // Reflective API
 
   /**
@@ -159,6 +185,8 @@ export class SketchImpl extends FeatureImpl implements Sketch {
         return this.curves;
       case SketchImpl.CONSTRAINTS:
         return this.constraints;
+      case SketchImpl.VISIBILITY:
+        return this.visibility;
       default:
         return super.eGet(feature);
     }
@@ -197,6 +225,10 @@ export class SketchImpl extends FeatureImpl implements Sketch {
         this.constraints.addAll(newValue as any[]);
         super.eSet(feature, newValue);
         break;
+      case SketchImpl.VISIBILITY:
+        this.visibility = newValue as string;
+        super.eSet(feature, newValue);
+        break;
       default:
         super.eSet(feature, newValue);
     }
@@ -220,6 +252,8 @@ export class SketchImpl extends FeatureImpl implements Sketch {
         return this._curves !== undefined && !this._curves.isEmpty();
       case SketchImpl.CONSTRAINTS:
         return this._constraints !== undefined && !this._constraints.isEmpty();
+      case SketchImpl.VISIBILITY:
+        return this._visibility !== "";
       default:
         return super.eIsSet(feature);
     }
@@ -248,6 +282,9 @@ export class SketchImpl extends FeatureImpl implements Sketch {
         return;
       case SketchImpl.CONSTRAINTS:
         if (this._constraints) this._constraints.clear();
+        return;
+      case SketchImpl.VISIBILITY:
+        this._visibility = "";
         return;
       default:
         super.eUnset(feature);

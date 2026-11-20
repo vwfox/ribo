@@ -21,9 +21,11 @@ export function originFrame(plane: PlanPlane, offset = 0): Frame {
  * axis is the world X axis projected onto the plane - or world Y where X is
  * the normal - so sketches on similar faces line up the same way.
  */
-export function frameFromNormal(origin: Vec3, normal: Vec3): Frame {
+/** A frame on the plane through origin; its x axis follows `xHint` where given (and not along the normal), else a fixed rule */
+export function frameFromNormal(origin: Vec3, normal: Vec3, xHint?: Vec3): Frame {
   const n = normalize(normal)
-  const reference: Vec3 = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
+  const hinted = xHint && Math.hypot(...add(xHint, scale(n, -dot(xHint, n)))) > 1e-9
+  const reference: Vec3 = hinted ? xHint : Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
   const x = normalize(add(reference, scale(n, -dot(reference, n))))
   return { origin: [...origin], x, y: cross(n, x), normal: n }
 }

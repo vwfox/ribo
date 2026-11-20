@@ -107,6 +107,18 @@ export async function activate(context: ModuleContext): Promise<void> {
       run: () => void document.addAlignment(),
     }),
     actions.register({
+      id: 'view.measure',
+      label: 'Messen (Abstand, Winkel, Radius)',
+      icon: 'pi pi-arrows-h',
+      group: 'view',
+      order: 700,
+      shortcut: 'I',
+      visible: inModel,
+      enabled: () => (document.result.value?.bodies.length ?? 0) > 0,
+      active: () => viewport.measuring.value,
+      run: () => viewport.setMeasuring(!viewport.measuring.value),
+    }),
+    actions.register({
       id: 'assemble.move',
       label: 'Bauteil bewegen',
       icon: 'pi pi-arrows-alt',

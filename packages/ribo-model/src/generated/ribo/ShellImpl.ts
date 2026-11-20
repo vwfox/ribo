@@ -19,9 +19,9 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class ShellImpl extends FeatureImpl implements Shell {
   // Feature ID Constants (eLiterals)
-  static readonly THICKNESS: number = 3;
-  static readonly DEPTH: number = 4;
-  static readonly FACES: number = 5;
+  static readonly THICKNESS: number = 4;
+  static readonly DEPTH: number = 5;
+  static readonly FACES: number = 6;
 
   // Private fields
   private _thickness: string = "2";

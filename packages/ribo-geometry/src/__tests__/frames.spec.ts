@@ -38,3 +38,16 @@ describe('frames', () => {
     expect(tilted.y[2]).toBeCloseTo(1)
   })
 })
+
+describe('frameFromNormal with an x direction', () => {
+  it('follows the given x direction, made square to the normal', () => {
+    const frame = frameFromNormal([0, 0, 0], [0, 0, 1], [0, -1, 0.5])
+    frame.x.forEach((v, i) => expect(v).toBeCloseTo([0, -1, 0][i]!, 9))
+    frame.y.forEach((v, i) => expect(v).toBeCloseTo([1, 0, 0][i]!, 9))
+  })
+
+  it('falls back to the fixed rule for a zero or normal direction', () => {
+    expect(frameFromNormal([0, 0, 0], [0, 0, 1], [0, 0, 0]).x).toEqual(frameFromNormal([0, 0, 0], [0, 0, 1]).x)
+    expect(frameFromNormal([0, 0, 0], [0, 0, 1], [0, 0, 3]).x).toEqual(frameFromNormal([0, 0, 0], [0, 0, 1]).x)
+  })
+})

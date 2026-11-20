@@ -26,5 +26,8 @@ export interface ConstructionPlane extends Feature {
   offset: string;
   angle: string;
   tiltAxis: SketchAxis;
+  xX: number;
+  xY: number;
+  xZ: number;
 
 }

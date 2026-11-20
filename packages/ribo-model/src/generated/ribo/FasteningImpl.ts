@@ -19,18 +19,18 @@ import { RiboPackage } from './RiboPackage.js';
  */
 export class FasteningImpl extends FeatureImpl implements Fastening {
   // Feature ID Constants (eLiterals)
-  static readonly HOLES: number = 3;
-  static readonly SCREW: number = 4;
-  static readonly SIZE: number = 5;
-  static readonly LENGTH: number = 6;
-  static readonly HEAD_WASHER: number = 7;
-  static readonly NUT: number = 8;
-  static readonly NUT_WASHER: number = 9;
-  static readonly OFFSET: number = 10;
-  static readonly FLIP: number = 11;
-  static readonly HEAD_SEAT: number = 12;
-  static readonly NUT_SEAT: number = 13;
-  static readonly CLEARANCE: number = 14;
+  static readonly HOLES: number = 4;
+  static readonly SCREW: number = 5;
+  static readonly SIZE: number = 6;
+  static readonly LENGTH: number = 7;
+  static readonly HEAD_WASHER: number = 8;
+  static readonly NUT: number = 9;
+  static readonly NUT_WASHER: number = 10;
+  static readonly OFFSET: number = 11;
+  static readonly FLIP: number = 12;
+  static readonly HEAD_SEAT: number = 13;
+  static readonly NUT_SEAT: number = 14;
+  static readonly CLEARANCE: number = 15;
 
   // Private fields
   private _holes!: EList<FastenerHole>;

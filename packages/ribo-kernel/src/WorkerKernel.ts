@@ -1,4 +1,4 @@
-import type { BuildPlan, BuildResult, ExportFormat, KernelService, Matrix } from 'ribo-contracts'
+import type { BuildPlan, BuildResult, ExportFormat, Frame, KernelService, Matrix, MeasurePick, MeasureResult, ProjectedCurve } from 'ribo-contracts'
 import type { KernelRequest, KernelResponse } from './protocol'
 
 /** Omit that keeps the union apart, so each request keeps its own fields */
@@ -30,7 +30,13 @@ export class WorkerKernel implements KernelService {
       if (response.type === 'error') pending.reject(new Error(response.message))
       else pending.resolve(response)
     }
-    worker.onerror = (event) => rejectReady(new Error(event.message || 'Kernel-Worker konnte nicht starten'))
+    worker.onerror = (event) => {
+      const error = new Error(event.message || 'Kernel-Worker konnte nicht starten')
+      rejectReady(error)
+      // Whatever was asked of a crashed worker never comes back
+      for (const pending of this.pending.values()) pending.reject(error)
+      this.pending.clear()
+    }
   }
 
   async build(plan: BuildPlan): Promise<BuildResult> {
@@ -43,6 +49,18 @@ export class WorkerKernel implements KernelService {
     const response = await this.request({ type: 'export', plan, format, title, placements })
     if (response.type !== 'exported') throw new Error(`Unexpected kernel response '${response.type}'`)
     return response.blob
+  }
+
+  async outline(plan: BuildPlan, body: number, frame: Frame): Promise<ProjectedCurve[]> {
+    const response = await this.request({ type: 'outline', plan, body, frame })
+    if (response.type !== 'outlined') throw new Error(`Unexpected kernel response '${response.type}'`)
+    return response.curves
+  }
+
+  async measure(plan: BuildPlan, picks: MeasurePick[], placements: Matrix[]): Promise<MeasureResult> {
+    const response = await this.request({ type: 'measure', plan, picks, placements })
+    if (response.type !== 'measured') throw new Error(`Unexpected kernel response '${response.type}'`)
+    return response.result
   }
 
   dispose(): void {
