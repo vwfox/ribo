@@ -178,6 +178,8 @@ export default defineConfig({
   },
   build: {
     modulePreload: false,
+    // TSM lädt die Module selbst, Vite kann deren CSS dann nicht nachladen: alles in eine Datei
+    cssCodeSplit: false,
     target: 'esnext',
     rollupOptions: {
       input: {
